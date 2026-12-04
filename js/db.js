@@ -451,11 +451,9 @@
   }
 
   async function savePeriod(entry) {
+    const dateKey = typeof entry === 'string' ? entry : entry.dateKey;
     const item = {
-      dateKey: entry.dateKey,
-      flow: entry.flow || 'medium',
-      symptoms: Array.isArray(entry.symptoms) ? entry.symptoms : [],
-      memo: (entry.memo || '').trim(),
+      dateKey,
       updatedAt: new Date().toISOString(),
     };
     await putItem('periods', item, 'dateKey');

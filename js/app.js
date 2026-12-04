@@ -438,9 +438,9 @@
         }
       </section>
 
-      <!-- 4.5 Period Card -->
+      <!-- 4.5 Period Card (Simple 1-Tap Date Toggle) -->
       <section class="card">
-        <div class="card-header">
+        <div class="card-header" style="${!dayData.period && !periodNextHint ? 'margin-bottom:0;' : ''}">
           <div class="card-title-group">
             <span class="domain-icon period">${ICONS.period}</span>
             <div>
@@ -450,36 +450,29 @@
                   ? `생리 중${periodDayNum ? ` · ${periodDayNum}일차` : ''}`
                   : cycleStats.avgCycleDays
                   ? `평균 주기 ${cycleStats.avgCycleDays}일${cycleStats.isEstimatedDefault ? ' (기본)' : ''}`
-                  : '날짜를 기록해 주기를 확인해요'
+                  : '생리 날짜만 간편하게 체크해요'
               }</div>
             </div>
           </div>
-          <button type="button" class="card-add-btn" data-action="open-add" data-tab="period">${dayData.period ? '수정' : `${ICONS.plus} 기록`}</button>
+          <button type="button" class="period-toggle-btn ${dayData.period ? 'active' : ''}" data-action="toggle-period" data-date="${dateKey}">
+            ${dayData.period ? `${ICONS.check} 생리 중` : '생리 체크'}
+          </button>
         </div>
         ${
           dayData.period
             ? `
               <div class="period-display">
-                <div>
-                  <div class="period-title-main tabular">생리 ${periodDayNum ? `${periodDayNum}일차` : '기록됨'}</div>
-                  <div class="period-sub-text">${
-                    dayData.period.symptoms && dayData.period.symptoms.length > 0
-                      ? U().escapeHtml(dayData.period.symptoms.join(' · '))
-                      : '특이 증상 없음'
-                  }</div>
-                </div>
-                <span class="period-flow-pill">양 ${U().getFlowLabel(dayData.period.flow)}</span>
+                <div class="period-title-main tabular">생리 ${periodDayNum ? `${periodDayNum}일차` : '기록됨'}</div>
+                <span class="period-sub-text" style="margin-top:0;">다시 누르면 해제됩니다</span>
               </div>
-              ${dayData.period.memo ? `<div class="sleep-memo">${U().escapeHtml(dayData.period.memo)}</div>` : ''}
             `
             : periodNextHint
             ? `
               <div class="period-cycle-hint">
                 <span class="tabular">${U().escapeHtml(periodNextHint)}</span>
-                <button type="button" class="btn-xs btn-xs-ghost" data-action="quick-period-today">생리 체크</button>
               </div>
             `
-            : `<div class="empty-state">생리 시작일을 기록하면 다음 예정일을 알려드려요</div>`
+            : ''
         }
       </section>
 
@@ -620,7 +613,10 @@
             <div class="card-title tabular">${U().formatKoreanDate(selKey)}</div>
             <div class="card-meta">${selEval.hasData ? `하루 평가 ${selEval.overallScore}점 (고지혈증 ${selEval.lipidScore} · 당뇨 ${selEval.diabetesScore})` : '선택한 날짜 요약'}</div>
           </div>
-          <button type="button" class="card-add-btn" data-action="jump-to-day" data-date="${selKey}">상세·수정</button>
+          <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+            <button type="button" class="period-toggle-btn ${selDay.period ? 'active' : ''}" data-action="toggle-period" data-date="${selKey}">${selDay.period ? '생리 해제' : '생리 체크'}</button>
+            <button type="button" class="card-add-btn" data-action="jump-to-day" data-date="${selKey}">상세·수정</button>
+          </div>
         </div>
         <div class="day-preview-list">
           <div class="day-preview-row">
@@ -644,7 +640,7 @@
               ? `
             <div class="day-preview-row">
               <span class="day-preview-tag period">생리</span>
-              <span>양 ${U().getFlowLabel(selDay.period.flow)}${selDay.period.symptoms && selDay.period.symptoms.length ? ` · ${U().escapeHtml(selDay.period.symptoms.join(', '))}` : ''}${selDay.period.memo ? ` · ${U().escapeHtml(selDay.period.memo)}` : ''}</span>
+              <span>생리 중</span>
             </div>
           `
               : ''
@@ -1257,7 +1253,6 @@
         <button type="button" class="seg-btn ${activeTab === 'meal' ? 'active' : ''}" data-sheet-tab="meal">식단</button>
         <button type="button" class="seg-btn ${activeTab === 'exercise' ? 'active' : ''}" data-sheet-tab="exercise">운동</button>
         <button type="button" class="seg-btn ${activeTab === 'sleep' ? 'active' : ''}" data-sheet-tab="sleep">수면</button>
-        <button type="button" class="seg-btn ${activeTab === 'period' ? 'active' : ''}" data-sheet-tab="period">생리</button>
       </div>
     `;
 
@@ -1416,51 +1411,6 @@
           </div>
         </form>
       `;
-    } else if (activeTab === 'period') {
-      const p = editRecord || dayData.period || { flow: 'medium', symptoms: [], memo: '' };
-      const hasExistingPeriod = Boolean(dayData.period);
-      const flows = [
-        { k: 'light', l: '적음' },
-        { k: 'medium', l: '보통' },
-        { k: 'heavy', l: '많음' },
-      ];
-      const symptomOptions = ['생리통', '피로감', '붓기', '두통', '식욕 증가', '기분 변화'];
-      const curSymptoms = new Set(p.symptoms || []);
-      formHtml = `
-        <form id="recordForm" data-form-type="period">
-          <div class="form-group">
-            <label class="form-label">출혈량</label>
-            <div class="chip-wrap" style="margin-top:2px;">
-              ${flows
-                .map(
-                  (fl) =>
-                    `<button type="button" class="chip ${p.flow === fl.k ? 'active' : ''}" data-pick-flow="${fl.k}">${fl.l}</button>`
-                )
-                .join('')}
-            </div>
-            <input type="hidden" id="periodFlowVal" value="${U().escapeHtml(p.flow || 'medium')}" />
-          </div>
-          <div class="form-group">
-            <label class="form-label">증상 (복수 선택 가능)</label>
-            <div class="chip-wrap" style="margin-top:2px;">
-              ${symptomOptions
-                .map(
-                  (sym) =>
-                    `<button type="button" class="chip ${curSymptoms.has(sym) ? 'active' : ''}" data-toggle-symptom="${U().escapeHtml(sym)}">${U().escapeHtml(sym)}</button>`
-                )
-                .join('')}
-            </div>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="periodMemo">메모 (선택)</label>
-            <input type="text" id="periodMemo" class="form-input" placeholder="예: 진통제 복용, 컨디션 메모" value="${U().escapeHtml(p.memo || '')}" />
-          </div>
-          <div class="sheet-footer-row">
-            ${hasExistingPeriod ? `<button type="button" class="btn-danger-outline" id="btnSheetDelete">기록 해제</button>` : ''}
-            <button type="submit" class="btn-primary">생리 기록 저장</button>
-          </div>
-        </form>
-      `;
     }
 
     openSheetHtml(`
@@ -1577,22 +1527,6 @@
       });
     }
 
-    // Period helpers
-    const periodFlowHidden = panel.querySelector('#periodFlowVal');
-    if (periodFlowHidden) {
-      panel.querySelectorAll('[data-pick-flow]').forEach((chip) => {
-        chip.addEventListener('click', () => {
-          periodFlowHidden.value = chip.dataset.pickFlow;
-          panel.querySelectorAll('[data-pick-flow]').forEach((c) => c.classList.toggle('active', c === chip));
-        });
-      });
-      panel.querySelectorAll('[data-toggle-symptom]').forEach((chip) => {
-        chip.addEventListener('click', () => {
-          chip.classList.toggle('active');
-        });
-      });
-    }
-
     // Delete from edit sheet
     const delBtn = panel.querySelector('#btnSheetDelete');
     if (delBtn) {
@@ -1606,9 +1540,6 @@
         } else if (activeTab === 'sleep') {
           await DB().deleteSleep(dateKey);
           showToast('수면 기록을 삭제했습니다.');
-        } else if (activeTab === 'period') {
-          await DB().deletePeriod(dateKey);
-          showToast('생리 기록을 해제했습니다.');
         }
         closeSheet();
         render();
@@ -1656,17 +1587,6 @@
           memo: panel.querySelector('#sleepMemo').value.trim(),
         });
         showToast('수면 기록을 저장했습니다.');
-      } else if (activeTab === 'period') {
-        const selectedSymptoms = Array.from(
-          panel.querySelectorAll('[data-toggle-symptom].active')
-        ).map((el) => el.dataset.toggleSymptom);
-        await DB().savePeriod({
-          dateKey,
-          flow: periodFlowHidden ? periodFlowHidden.value : 'medium',
-          symptoms: selectedSymptoms,
-          memo: panel.querySelector('#periodMemo').value.trim(),
-        });
-        showToast('생리 기록을 저장했습니다.');
       }
       closeSheet();
       render();
@@ -1822,9 +1742,16 @@
       } else if (action === 'set-eval-filter') {
         state.evalFilter = btn.dataset.filter || 'all';
         render();
-      } else if (action === 'quick-period-today') {
-        await DB().savePeriod({ dateKey: state.selectedDate, flow: 'medium', symptoms: [], memo: '' });
-        showToast('생리 날짜를 기록했습니다.');
+      } else if (action === 'toggle-period') {
+        const targetDate = btn.dataset.date || state.selectedDate;
+        const dData = await DB().getDayData(targetDate);
+        if (dData.period) {
+          await DB().deletePeriod(targetDate);
+          showToast('생리 기록을 해제했습니다.');
+        } else {
+          await DB().savePeriod({ dateKey: targetDate });
+          showToast('생리 날짜를 기록했습니다.');
+        }
         render();
       } else if (action === 'open-add') {
         openRecordSheet(btn.dataset.tab || 'meal', null);
