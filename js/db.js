@@ -3,7 +3,7 @@
   const U = () => window.HaruLog.utils;
 
   const DB_NAME = 'HaruLogDB';
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   const FALLBACK_KEY = 'harulog_fallback_v1';
 
   const DEFAULT_SCHEDULES = [
@@ -33,6 +33,7 @@
       meals: {},
       exercises: {},
       sleeps: {},
+      periods: {},
       medSchedules: {},
       medLogs: {},
       meta: {},
@@ -68,6 +69,9 @@
         }
         if (!db.objectStoreNames.contains('sleeps')) {
           db.createObjectStore('sleeps', { keyPath: 'dateKey' });
+        }
+        if (!db.objectStoreNames.contains('periods')) {
+          db.createObjectStore('periods', { keyPath: 'dateKey' });
         }
         if (!db.objectStoreNames.contains('medSchedules')) {
           db.createObjectStore('medSchedules', { keyPath: 'id' });
@@ -227,11 +231,12 @@
   }
 
   async function getDayData(dateKey) {
-    const [dailyLog, meals, exercises, sleep, medLogs, schedules] = await Promise.all([
+    const [dailyLog, meals, exercises, sleep, period, medLogs, schedules] = await Promise.all([
       getByKey('dailyLogs', dateKey),
       getAllByDate('meals', dateKey),
       getAllByDate('exercises', dateKey),
       getByKey('sleeps', dateKey),
+      getByKey('periods', dateKey),
       getAllByDate('medLogs', dateKey),
       getMedSchedules(),
     ]);
@@ -315,6 +320,7 @@
       meals: sortedMeals,
       exercises: sortedExercises,
       sleep: sleep || null,
+      period: period || null,
       medItems,
       schedules,
     };
@@ -444,11 +450,112 @@
     await deleteByKey('medLogs', id);
   }
 
+  async function savePeriod(entry) {
+    const item = {
+      dateKey: entry.dateKey,
+      flow: entry.flow || 'medium',
+      symptoms: Array.isArray(entry.symptoms) ? entry.symptoms : [],
+      memo: (entry.memo || '').trim(),
+      updatedAt: new Date().toISOString(),
+    };
+    await putItem('periods', item, 'dateKey');
+    return item;
+  }
+
+  async function deletePeriod(dateKey) {
+    await deleteByKey('periods', dateKey);
+  }
+
+  async function getAllPeriods() {
+    const list = (await getAll('periods')) || [];
+    return list.sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+  }
+
+  function computeCycleStats(allPeriods) {
+    const sorted = (allPeriods || [])
+      .slice()
+      .filter((p) => p && p.dateKey)
+      .sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+
+    if (sorted.length === 0) {
+      return {
+        cycles: [],
+        avgCycleDays: null,
+        avgDurationDays: null,
+        latestCycle: null,
+        nextPredictedStart: null,
+        predictedDates: new Set(),
+        isEstimatedDefault: true,
+      };
+    }
+
+    // Group consecutive (or gap <= 2 days) period days into one cycle
+    const cycles = [];
+    let cur = {
+      startDate: sorted[0].dateKey,
+      endDate: sorted[0].dateKey,
+      dates: [sorted[0].dateKey],
+    };
+
+    for (let i = 1; i < sorted.length; i++) {
+      const dk = sorted[i].dateKey;
+      const gap = U().diffDays(cur.endDate, dk);
+      if (gap <= 2) {
+        cur.endDate = dk;
+        cur.dates.push(dk);
+      } else {
+        cycles.push(cur);
+        cur = { startDate: dk, endDate: dk, dates: [dk] };
+      }
+    }
+    cycles.push(cur);
+
+    // Enrich duration and cycle length between consecutive starts
+    const cycleLengths = [];
+    for (let i = 0; i < cycles.length; i++) {
+      cycles[i].durationDays = U().diffDays(cycles[i].startDate, cycles[i].endDate) + 1;
+      if (i > 0) {
+        const len = U().diffDays(cycles[i - 1].startDate, cycles[i].startDate);
+        cycles[i - 1].cycleLength = len;
+        if (len >= 18 && len <= 60) {
+          cycleLengths.push(len);
+        }
+      }
+    }
+
+    const avgDurationDays = Math.round(
+      cycles.reduce((a, c) => a + c.durationDays, 0) / cycles.length
+    );
+    const hasCalculatedCycle = cycleLengths.length > 0;
+    const avgCycleDays = hasCalculatedCycle
+      ? Math.round(cycleLengths.reduce((a, b) => a + b, 0) / cycleLengths.length)
+      : 28;
+
+    const latestCycle = cycles[cycles.length - 1];
+    const nextPredictedStart = U().addDays(latestCycle.startDate, avgCycleDays);
+    const predSpan = Math.max(3, Math.min(7, avgDurationDays || 5));
+    const predictedDates = new Set();
+    for (let i = 0; i < predSpan; i++) {
+      predictedDates.add(U().addDays(nextPredictedStart, i));
+    }
+
+    return {
+      cycles,
+      avgCycleDays,
+      avgDurationDays,
+      latestCycle,
+      nextPredictedStart,
+      predictedDates,
+      isEstimatedDefault: !hasCalculatedCycle,
+    };
+  }
+
   async function getAllRangeData(startDateKey, endDateKey) {
-    const [meals, exercises, sleeps, medLogs, schedules] = await Promise.all([
+    const [meals, exercises, sleeps, periods, medLogs, schedules] = await Promise.all([
       getAll('meals'),
       getAll('exercises'),
       getAll('sleeps'),
+      getAll('periods'),
       getAll('medLogs'),
       getMedSchedules(),
     ]);
@@ -459,6 +566,7 @@
       meals: (meals || []).filter((x) => inRange(x.dateKey)),
       exercises: (exercises || []).filter((x) => inRange(x.dateKey)),
       sleeps: (sleeps || []).filter((x) => inRange(x.dateKey)),
+      periods: (periods || []).filter((x) => inRange(x.dateKey)),
       medLogs: (medLogs || []).filter((x) => inRange(x.dateKey)),
       schedules,
     };
@@ -493,11 +601,12 @@
   }
 
   async function exportAllData() {
-    const [dailyLogs, meals, exercises, sleeps, medSchedules, medLogs, settings] = await Promise.all([
+    const [dailyLogs, meals, exercises, sleeps, periods, medSchedules, medLogs, settings] = await Promise.all([
       getAll('dailyLogs'),
       getAll('meals'),
       getAll('exercises'),
       getAll('sleeps'),
+      getAll('periods'),
       getAll('medSchedules'),
       getAll('medLogs'),
       getSettings(),
@@ -512,6 +621,7 @@
         meals: meals || [],
         exercises: exercises || [],
         sleeps: sleeps || [],
+        periods: periods || [],
         medSchedules: medSchedules || [],
         medLogs: medLogs || [],
         settings,
@@ -531,6 +641,7 @@
         clearStore('meals'),
         clearStore('exercises'),
         clearStore('sleeps'),
+        clearStore('periods'),
         clearStore('medSchedules'),
         clearStore('medLogs'),
       ]);
@@ -547,6 +658,9 @@
     }
     for (const item of d.sleeps || []) {
       if (item.dateKey) await putItem('sleeps', item, 'dateKey');
+    }
+    for (const item of d.periods || []) {
+      if (item.dateKey) await putItem('periods', item, 'dateKey');
     }
     for (const item of d.medSchedules || []) {
       if (item.id) await putItem('medSchedules', item, 'id');
@@ -566,6 +680,7 @@
       clearStore('meals'),
       clearStore('exercises'),
       clearStore('sleeps'),
+      clearStore('periods'),
       clearStore('medSchedules'),
       clearStore('medLogs'),
       clearStore('meta'),
@@ -588,6 +703,10 @@
     deleteExercise,
     saveSleep,
     deleteSleep,
+    savePeriod,
+    deletePeriod,
+    getAllPeriods,
+    computeCycleStats,
     toggleScheduledMed,
     markScheduledMedTaken,
     savePrnMed,

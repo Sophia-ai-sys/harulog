@@ -27,6 +27,17 @@
     return formatDateKey(d);
   }
 
+  function diffDays(fromDateKey, toDateKey) {
+    const a = parseDateKey(fromDateKey);
+    const b = parseDateKey(toDateKey);
+    return Math.round((b.getTime() - a.getTime()) / 86400000);
+  }
+
+  function getFlowLabel(val) {
+    const map = { light: '적음', medium: '보통', heavy: '많음' };
+    return map[val] || '보통';
+  }
+
   function formatKoreanDate(dateKey) {
     const d = parseDateKey(dateKey);
     const dayName = WEEKDAYS_KO[d.getDay()];
@@ -237,6 +248,8 @@
     getTodayKey,
     parseDateKey,
     addDays,
+    diffDays,
+    getFlowLabel,
     formatKoreanDate,
     formatShortDate,
     formatMonthTitle,

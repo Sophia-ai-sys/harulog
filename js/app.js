@@ -10,6 +10,7 @@
     diet: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>`,
     ex: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>`,
     sleep: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
+    period: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>`,
     eval: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`,
     check: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
     left: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`,
@@ -143,7 +144,7 @@
                 </div>
               </div>
 
-              <div class="seg-tabs eval-filter-tabs">
+              <div class="seg-tabs cols-3 eval-filter-tabs">
                 <button type="button" class="seg-btn ${filter === 'all' ? 'active' : ''}" data-action="set-eval-filter" data-filter="all">전체</button>
                 <button type="button" class="seg-btn ${filter === 'lipid' ? 'active' : ''}" data-action="set-eval-filter" data-filter="lipid">고지혈증</button>
                 <button type="button" class="seg-btn ${filter === 'diabetes' ? 'active' : ''}" data-action="set-eval-filter" data-filter="diabetes">당뇨</button>
@@ -214,9 +215,38 @@
   async function renderHome(container) {
     const dateKey = state.selectedDate;
     const todayKey = U().getTodayKey();
-    const [dayData, settings] = await Promise.all([DB().getDayData(dateKey), DB().getSettings()]);
+    const [dayData, settings, allPeriods] = await Promise.all([
+      DB().getDayData(dateKey),
+      DB().getSettings(),
+      DB().getAllPeriods(),
+    ]);
     const weekDays = U().getWeekDateKeys(dateKey);
     const evaluation = Eval().evaluateDay(dayData, settings);
+    const cycleStats = DB().computeCycleStats(allPeriods);
+
+    // Find cycle day number if this date is a recorded period day
+    let periodDayNum = null;
+    if (dayData.period) {
+      const matchCycle = cycleStats.cycles.find(
+        (c) => dateKey >= c.startDate && dateKey <= c.endDate
+      );
+      if (matchCycle) {
+        periodDayNum = U().diffDays(matchCycle.startDate, dateKey) + 1;
+      }
+    }
+
+    let periodNextHint = '';
+    if (!dayData.period && cycleStats.nextPredictedStart) {
+      const dDiff = U().diffDays(dateKey, cycleStats.nextPredictedStart);
+      const nextShort = U().formatShortDate(cycleStats.nextPredictedStart);
+      if (dDiff > 0) {
+        periodNextHint = `다음 예정일 ${nextShort} (D-${dDiff})`;
+      } else if (dDiff === 0) {
+        periodNextHint = `오늘이 예상 시작일입니다 (${nextShort})`;
+      } else {
+        periodNextHint = `예상 시작일(${nextShort}) ${Math.abs(dDiff)}일 경과`;
+      }
+    }
 
     const medTotal = dayData.medItems.length;
     const medDone = dayData.medItems.filter((m) => m.taken).length;
@@ -408,6 +438,51 @@
         }
       </section>
 
+      <!-- 4.5 Period Card -->
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title-group">
+            <span class="domain-icon period">${ICONS.period}</span>
+            <div>
+              <div class="card-title">생리</div>
+              <div class="card-meta tabular">${
+                dayData.period
+                  ? `생리 중${periodDayNum ? ` · ${periodDayNum}일차` : ''}`
+                  : cycleStats.avgCycleDays
+                  ? `평균 주기 ${cycleStats.avgCycleDays}일${cycleStats.isEstimatedDefault ? ' (기본)' : ''}`
+                  : '날짜를 기록해 주기를 확인해요'
+              }</div>
+            </div>
+          </div>
+          <button type="button" class="card-add-btn" data-action="open-add" data-tab="period">${dayData.period ? '수정' : `${ICONS.plus} 기록`}</button>
+        </div>
+        ${
+          dayData.period
+            ? `
+              <div class="period-display">
+                <div>
+                  <div class="period-title-main tabular">생리 ${periodDayNum ? `${periodDayNum}일차` : '기록됨'}</div>
+                  <div class="period-sub-text">${
+                    dayData.period.symptoms && dayData.period.symptoms.length > 0
+                      ? U().escapeHtml(dayData.period.symptoms.join(' · '))
+                      : '특이 증상 없음'
+                  }</div>
+                </div>
+                <span class="period-flow-pill">양 ${U().getFlowLabel(dayData.period.flow)}</span>
+              </div>
+              ${dayData.period.memo ? `<div class="sleep-memo">${U().escapeHtml(dayData.period.memo)}</div>` : ''}
+            `
+            : periodNextHint
+            ? `
+              <div class="period-cycle-hint">
+                <span class="tabular">${U().escapeHtml(periodNextHint)}</span>
+                <button type="button" class="btn-xs btn-xs-ghost" data-action="quick-period-today">생리 체크</button>
+              </div>
+            `
+            : `<div class="empty-state">생리 시작일을 기록하면 다음 예정일을 알려드려요</div>`
+        }
+      </section>
+
       <!-- 5. Daily Health Evaluation (Hyperlipidemia & Diabetes) -->
       ${buildEvalCardHtml(evaluation, state.evalFilter)}
 
@@ -462,12 +537,18 @@
     const grid = U().getMonthGrid(state.calYear, state.calMonth);
     const startKey = grid[0].dateKey;
     const endKey = grid[grid.length - 1].dateKey;
-    const rangeData = await DB().getAllRangeData(startKey, endKey);
+    const [rangeData, allPeriods] = await Promise.all([
+      DB().getAllRangeData(startKey, endKey),
+      DB().getAllPeriods(),
+    ]);
+    const cycleStats = DB().computeCycleStats(allPeriods);
 
     const hasMed = new Set(rangeData.medLogs.filter((m) => m.taken).map((m) => m.dateKey));
     const hasDiet = new Set(rangeData.meals.map((m) => m.dateKey));
     const hasEx = new Set(rangeData.exercises.map((e) => e.dateKey));
     const hasSleep = new Set(rangeData.sleeps.map((s) => s.dateKey));
+    const hasPeriod = new Set(rangeData.periods.map((p) => p.dateKey));
+    const predictedSet = cycleStats.predictedDates || new Set();
 
     const todayKey = U().getTodayKey();
     const selKey = state.calSelectedDate || todayKey;
@@ -504,14 +585,17 @@
         <div class="cal-grid">
           ${grid
             .map((cell) => {
+              const isPeriodDay = hasPeriod.has(cell.dateKey);
+              const isPredictedDay = predictedSet.has(cell.dateKey);
               const dots = [
                 hasMed.has(cell.dateKey) ? `<span class="cal-dot med"></span>` : '',
                 hasDiet.has(cell.dateKey) ? `<span class="cal-dot diet"></span>` : '',
                 hasEx.has(cell.dateKey) ? `<span class="cal-dot ex"></span>` : '',
                 hasSleep.has(cell.dateKey) ? `<span class="cal-dot sleep"></span>` : '',
+                isPeriodDay ? `<span class="cal-dot period"></span>` : '',
               ].join('');
               return `
-                <button type="button" class="cal-cell ${cell.inMonth ? '' : 'out-month'} ${cell.dateKey === selKey ? 'is-selected' : ''} ${cell.dateKey === todayKey ? 'is-today' : ''}" data-action="cal-select-day" data-date="${cell.dateKey}">
+                <button type="button" class="cal-cell ${cell.inMonth ? '' : 'out-month'} ${isPeriodDay ? 'is-period' : ''} ${isPredictedDay ? 'is-predicted' : ''} ${cell.dateKey === selKey ? 'is-selected' : ''} ${cell.dateKey === todayKey ? 'is-today' : ''}" data-action="cal-select-day" data-date="${cell.dateKey}">
                   <span class="cal-day-num tabular">${cell.dayNum}</span>
                   <span class="cal-dots">${dots}</span>
                 </button>
@@ -520,11 +604,13 @@
             .join('')}
         </div>
 
-        <div class="cal-legend">
+        <div class="cal-legend" style="flex-wrap:wrap; row-gap:6px;">
           <span class="legend-item"><span class="cal-dot med"></span>약복용</span>
           <span class="legend-item"><span class="cal-dot diet"></span>식단</span>
           <span class="legend-item"><span class="cal-dot ex"></span>운동</span>
           <span class="legend-item"><span class="cal-dot sleep"></span>수면</span>
+          <span class="legend-item"><span class="cal-dot period"></span>생리</span>
+          ${cycleStats.nextPredictedStart ? `<span class="legend-item"><span class="cal-dot-predicted"></span>예정</span>` : ''}
         </div>
       </section>
 
@@ -553,6 +639,16 @@
             <span class="day-preview-tag sleep">수면</span>
             <span class="tabular">${U().escapeHtml(sleepSummary)}</span>
           </div>
+          ${
+            selDay.period
+              ? `
+            <div class="day-preview-row">
+              <span class="day-preview-tag period">생리</span>
+              <span>양 ${U().getFlowLabel(selDay.period.flow)}${selDay.period.symptoms && selDay.period.symptoms.length ? ` · ${U().escapeHtml(selDay.period.symptoms.join(', '))}` : ''}${selDay.period.memo ? ` · ${U().escapeHtml(selDay.period.memo)}` : ''}</span>
+            </div>
+          `
+              : ''
+          }
         </div>
       </section>
     `;
@@ -562,10 +658,12 @@
     const N = state.statsRangeDays;
     const todayKey = U().getTodayKey();
     const startKey = U().addDays(todayKey, -(N - 1));
-    const [rangeData, settings] = await Promise.all([
+    const [rangeData, settings, allPeriods] = await Promise.all([
       DB().getAllRangeData(startKey, todayKey),
       DB().getSettings(),
+      DB().getAllPeriods(),
     ]);
+    const cycleStats = DB().computeCycleStats(allPeriods);
 
     const dateKeys = [];
     for (let i = 0; i < N; i++) {
@@ -741,6 +839,52 @@
           <span class="card-meta">음식 섭취 시각 기준</span>
         </div>
         ${Charts().buildMealWindowHtml(avgFirstMin, avgLastMin, avgMealsPerDay)}
+      </section>
+
+      <!-- Period Cycle Summary -->
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title-group">
+            <span class="domain-icon period">${ICONS.period}</span>
+            <div class="card-title">생리 주기 요약</div>
+          </div>
+          <span class="card-meta tabular">${cycleStats.cycles.length > 0 ? `총 ${cycleStats.cycles.length}회 기록` : '전체 기간 기준'}</span>
+        </div>
+        ${
+          cycleStats.cycles.length === 0
+            ? `<div class="chart-empty-inline">기록된 생리 날짜가 아직 없습니다</div>`
+            : `
+              <div class="cycle-stats-grid">
+                <div class="cycle-stat-box">
+                  <div class="cycle-stat-label">평균 주기</div>
+                  <div class="cycle-stat-val tabular">${cycleStats.avgCycleDays}일</div>
+                </div>
+                <div class="cycle-stat-box">
+                  <div class="cycle-stat-label">평균 기간</div>
+                  <div class="cycle-stat-val tabular">${cycleStats.avgDurationDays}일</div>
+                </div>
+                <div class="cycle-stat-box">
+                  <div class="cycle-stat-label">다음 예정일</div>
+                  <div class="cycle-stat-val tabular" style="color:var(--color-period);">${U().formatShortDate(cycleStats.nextPredictedStart).replace(/\s*\(.+\)/, '')}</div>
+                </div>
+              </div>
+              <div class="cycle-history-list">
+                ${cycleStats.cycles
+                  .slice()
+                  .reverse()
+                  .slice(0, 5)
+                  .map(
+                    (c) => `
+                  <div class="cycle-history-row tabular">
+                    <span><strong>${c.startDate}</strong> ~ ${c.endDate}</span>
+                    <span style="color:var(--text-secondary);">${c.durationDays}일간${c.cycleLength ? ` · 주기 ${c.cycleLength}일` : ''}</span>
+                  </div>
+                `
+                  )
+                  .join('')}
+              </div>
+            `
+        }
       </section>
     `;
   }
@@ -1113,6 +1257,7 @@
         <button type="button" class="seg-btn ${activeTab === 'meal' ? 'active' : ''}" data-sheet-tab="meal">식단</button>
         <button type="button" class="seg-btn ${activeTab === 'exercise' ? 'active' : ''}" data-sheet-tab="exercise">운동</button>
         <button type="button" class="seg-btn ${activeTab === 'sleep' ? 'active' : ''}" data-sheet-tab="sleep">수면</button>
+        <button type="button" class="seg-btn ${activeTab === 'period' ? 'active' : ''}" data-sheet-tab="period">생리</button>
       </div>
     `;
 
@@ -1271,6 +1416,51 @@
           </div>
         </form>
       `;
+    } else if (activeTab === 'period') {
+      const p = editRecord || dayData.period || { flow: 'medium', symptoms: [], memo: '' };
+      const hasExistingPeriod = Boolean(dayData.period);
+      const flows = [
+        { k: 'light', l: '적음' },
+        { k: 'medium', l: '보통' },
+        { k: 'heavy', l: '많음' },
+      ];
+      const symptomOptions = ['생리통', '피로감', '붓기', '두통', '식욕 증가', '기분 변화'];
+      const curSymptoms = new Set(p.symptoms || []);
+      formHtml = `
+        <form id="recordForm" data-form-type="period">
+          <div class="form-group">
+            <label class="form-label">출혈량</label>
+            <div class="chip-wrap" style="margin-top:2px;">
+              ${flows
+                .map(
+                  (fl) =>
+                    `<button type="button" class="chip ${p.flow === fl.k ? 'active' : ''}" data-pick-flow="${fl.k}">${fl.l}</button>`
+                )
+                .join('')}
+            </div>
+            <input type="hidden" id="periodFlowVal" value="${U().escapeHtml(p.flow || 'medium')}" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">증상 (복수 선택 가능)</label>
+            <div class="chip-wrap" style="margin-top:2px;">
+              ${symptomOptions
+                .map(
+                  (sym) =>
+                    `<button type="button" class="chip ${curSymptoms.has(sym) ? 'active' : ''}" data-toggle-symptom="${U().escapeHtml(sym)}">${U().escapeHtml(sym)}</button>`
+                )
+                .join('')}
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="periodMemo">메모 (선택)</label>
+            <input type="text" id="periodMemo" class="form-input" placeholder="예: 진통제 복용, 컨디션 메모" value="${U().escapeHtml(p.memo || '')}" />
+          </div>
+          <div class="sheet-footer-row">
+            ${hasExistingPeriod ? `<button type="button" class="btn-danger-outline" id="btnSheetDelete">기록 해제</button>` : ''}
+            <button type="submit" class="btn-primary">생리 기록 저장</button>
+          </div>
+        </form>
+      `;
     }
 
     openSheetHtml(`
@@ -1387,6 +1577,22 @@
       });
     }
 
+    // Period helpers
+    const periodFlowHidden = panel.querySelector('#periodFlowVal');
+    if (periodFlowHidden) {
+      panel.querySelectorAll('[data-pick-flow]').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          periodFlowHidden.value = chip.dataset.pickFlow;
+          panel.querySelectorAll('[data-pick-flow]').forEach((c) => c.classList.toggle('active', c === chip));
+        });
+      });
+      panel.querySelectorAll('[data-toggle-symptom]').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          chip.classList.toggle('active');
+        });
+      });
+    }
+
     // Delete from edit sheet
     const delBtn = panel.querySelector('#btnSheetDelete');
     if (delBtn) {
@@ -1400,6 +1606,9 @@
         } else if (activeTab === 'sleep') {
           await DB().deleteSleep(dateKey);
           showToast('수면 기록을 삭제했습니다.');
+        } else if (activeTab === 'period') {
+          await DB().deletePeriod(dateKey);
+          showToast('생리 기록을 해제했습니다.');
         }
         closeSheet();
         render();
@@ -1447,6 +1656,17 @@
           memo: panel.querySelector('#sleepMemo').value.trim(),
         });
         showToast('수면 기록을 저장했습니다.');
+      } else if (activeTab === 'period') {
+        const selectedSymptoms = Array.from(
+          panel.querySelectorAll('[data-toggle-symptom].active')
+        ).map((el) => el.dataset.toggleSymptom);
+        await DB().savePeriod({
+          dateKey,
+          flow: periodFlowHidden ? periodFlowHidden.value : 'medium',
+          symptoms: selectedSymptoms,
+          memo: panel.querySelector('#periodMemo').value.trim(),
+        });
+        showToast('생리 기록을 저장했습니다.');
       }
       closeSheet();
       render();
@@ -1601,6 +1821,10 @@
         render();
       } else if (action === 'set-eval-filter') {
         state.evalFilter = btn.dataset.filter || 'all';
+        render();
+      } else if (action === 'quick-period-today') {
+        await DB().savePeriod({ dateKey: state.selectedDate, flow: 'medium', symptoms: [], memo: '' });
+        showToast('생리 날짜를 기록했습니다.');
         render();
       } else if (action === 'open-add') {
         openRecordSheet(btn.dataset.tab || 'meal', null);
@@ -1796,6 +2020,7 @@
     const meals = (d.meals || []).length;
     const exercises = (d.exercises || []).length;
     const sleeps = (d.sleeps || []).length;
+    const periods = (d.periods || []).length;
     const meds = (d.medLogs || []).filter((m) => m.taken).length;
     const memos = (d.dailyLogs || []).filter((l) => l.memo && l.memo.trim()).length;
 
@@ -1803,6 +2028,7 @@
     (d.meals || []).forEach((x) => x.dateKey && dates.add(x.dateKey));
     (d.exercises || []).forEach((x) => x.dateKey && dates.add(x.dateKey));
     (d.sleeps || []).forEach((x) => x.dateKey && dates.add(x.dateKey));
+    (d.periods || []).forEach((x) => x.dateKey && dates.add(x.dateKey));
     (d.medLogs || []).forEach((x) => x.dateKey && x.taken && dates.add(x.dateKey));
     (d.dailyLogs || []).forEach((x) => x.dateKey && x.memo && x.memo.trim() && dates.add(x.dateKey));
 
@@ -1811,9 +2037,10 @@
       meals,
       exercises,
       sleeps,
+      periods,
       meds,
       memos,
-      total: meals + exercises + sleeps + meds + memos,
+      total: meals + exercises + sleeps + periods + meds + memos,
       dates: sortedDates,
       latestDate: sortedDates.length > 0 ? sortedDates[sortedDates.length - 1] : null,
     };
@@ -1914,7 +2141,7 @@
         <button type="button" class="icon-btn" id="btnCloseSheet" aria-label="닫기">${ICONS.close}</button>
       </div>
       <div class="restore-summary-box tabular">
-        <div>포함된 기록: 식단 <strong>${stats.meals}</strong> · 운동 <strong>${stats.exercises}</strong> · 수면 <strong>${stats.sleeps}</strong> · 약복용 <strong>${stats.meds}</strong></div>
+        <div>포함된 기록: 식단 <strong>${stats.meals}</strong> · 운동 <strong>${stats.exercises}</strong> · 수면 <strong>${stats.sleeps}</strong> · 약복용 <strong>${stats.meds}</strong> · 생리 <strong>${stats.periods}</strong></div>
         <div>기록 날짜: <strong>${U().escapeHtml(dateRangeText)}</strong></div>
         ${
           stats.total === 0

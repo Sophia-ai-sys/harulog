@@ -414,7 +414,10 @@
     // Pick top actionable tip from highest-weight bad item, or encouraging message
     const sortedBads = bads.slice().sort((a, b) => (b.weight || 0) - (a.weight || 0));
     let nextTip = '';
-    if (sortedBads.length > 0 && sortedBads[0].tip) {
+    if (dayData.period) {
+      nextTip =
+        '생리 기간에는 호르몬 변화로 일시적인 혈당 변동과 피로가 생기기 쉬워요. 무리한 운동보다 충분한 수분·수면과 따뜻한 식사, 가벼운 스트레칭을 권장합니다.';
+    } else if (sortedBads.length > 0 && sortedBads[0].tip) {
       nextTip = sortedBads[0].tip;
     } else if (recordedDomains < 4) {
       nextTip = '아직 기록하지 않은 항목을 채우면 고지혈증·당뇨 관리 흐름을 더 정확히 확인할 수 있어요.';

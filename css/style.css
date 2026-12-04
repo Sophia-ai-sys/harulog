@@ -19,6 +19,8 @@
   --color-ex-soft: #FFF7ED;
   --color-sleep: #4F46E5;
   --color-sleep-soft: #EEF2FF;
+  --color-period: #E11D48;
+  --color-period-soft: #FFF1F2;
   --color-danger: #DC2626;
   --color-danger-soft: #FEF2F2;
 
@@ -383,6 +385,7 @@ button:focus-visible {
 .domain-icon.diet { background: var(--color-diet-soft); color: var(--color-diet); }
 .domain-icon.ex { background: var(--color-ex-soft); color: var(--color-ex); }
 .domain-icon.sleep { background: var(--color-sleep-soft); color: var(--color-sleep); }
+.domain-icon.period { background: var(--color-period-soft); color: var(--color-period); }
 
 .card-title {
   font-size: 15px;
@@ -773,12 +776,15 @@ button:focus-visible {
 /* Segmented Tabs */
 .seg-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 4px;
   background: var(--bg-subtle);
   padding: 4px;
   border-radius: 12px;
   margin-bottom: 18px;
+}
+.seg-tabs.cols-3 {
+  grid-template-columns: repeat(3, 1fr);
 }
 .seg-tabs.cols-2 {
   grid-template-columns: repeat(2, 1fr);
@@ -1028,6 +1034,20 @@ button:focus-visible {
 .cal-dot.diet { background: var(--color-diet); }
 .cal-dot.ex { background: var(--color-ex); }
 .cal-dot.sleep { background: var(--color-sleep); }
+.cal-dot.period { background: var(--color-period); }
+.cal-cell.is-period:not(.is-selected) {
+  background: var(--color-period-soft);
+}
+.cal-cell.is-predicted:not(.is-selected):not(.is-period) {
+  border: 1px dashed #FDA4AF;
+}
+.cal-dot-predicted {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  border: 1px dashed #FB7185;
+}
 .cal-cell.is-selected .cal-dot {
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
 }
@@ -1074,6 +1094,86 @@ button:focus-visible {
 .day-preview-tag.diet { background: var(--color-diet-soft); color: var(--color-diet); }
 .day-preview-tag.ex { background: var(--color-ex-soft); color: var(--color-ex); }
 .day-preview-tag.sleep { background: var(--color-sleep-soft); color: var(--color-sleep); }
+.day-preview-tag.period { background: var(--color-period-soft); color: var(--color-period); }
+
+/* Period Card & Cycle Summary */
+.period-display {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--color-period-soft);
+}
+.period-title-main {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-period);
+}
+.period-sub-text {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+.period-flow-pill {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-period);
+  background: #FFFFFF;
+  border: 1px solid #FECDD3;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+}
+.period-cycle-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  background: var(--bg-canvas);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.cycle-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.cycle-stat-box {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 10px 8px;
+  text-align: center;
+}
+.cycle-stat-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.cycle-stat-val {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-top: 2px;
+}
+.cycle-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cycle-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--bg-canvas);
+}
 
 /* Stats Grid & Charts */
 .stats-kpi-grid {
