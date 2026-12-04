@@ -290,7 +290,7 @@
             target: 'both',
             category: '식사 시간',
             title: `오후 8시 이전 식사 마무리 (${U().minutesToHM(firstMeal)} ~ ${U().minutesToHM(lastMeal)})`,
-            detail: '12시간 이내 식사 창과 충분한 야간 공복은 인슐린 민감도 개선과 중성지방 감소에 매우 좋습니다.',
+            detail: '12시간 이내 규칙적인 식사 시간대와 충분한 야간 공복은 인슐린 민감도 개선과 중성지방 감소에 매우 좋습니다.',
           });
         }
       }

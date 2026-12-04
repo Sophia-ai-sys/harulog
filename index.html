@@ -79,8 +79,8 @@
     <div id="sheetPanel" class="sheet-panel"></div>
   </div>
 
-  <!-- Hidden File Input for JSON Restore -->
-  <input type="file" id="jsonFileInput" accept="application/json,.json" hidden />
+  <!-- Visually-hidden File Input for JSON Restore (iOS/Android friendly) -->
+  <input type="file" id="jsonFileInput" class="sr-file-input" accept=".json,application/json,text/plain,*/*" />
 
   <!-- Toast Notification -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

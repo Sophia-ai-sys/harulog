@@ -883,9 +883,16 @@
           </div>
         </div>
         <div class="btn-group-row">
-          <button type="button" class="btn-secondary" data-action="export-json">JSON 백업 다운로드</button>
-          <button type="button" class="btn-secondary" data-action="import-json">JSON 복원하기</button>
+          <button type="button" class="btn-secondary" data-action="copy-backup-text">백업 텍스트 복사</button>
+          <button type="button" class="btn-secondary" data-action="open-text-restore">텍스트로 복원</button>
+        </div>
+        <div class="btn-group-row" style="margin-top:8px;">
+          <button type="button" class="btn-secondary" data-action="export-json">JSON 파일 저장</button>
+          <button type="button" class="btn-secondary" data-action="import-json">JSON 파일 복원</button>
           <button type="button" class="btn-danger-outline" data-action="clear-all">전체 초기화</button>
+        </div>
+        <div class="info-note">
+          PC 기록을 핸드폰으로 옮길 때는 <strong>백업 텍스트 복사</strong> 후 카카오톡으로 보내고, 핸드폰에서 <strong>텍스트로 복원</strong>에 붙여넣는 방법이 가장 간편합니다.
         </div>
       </section>
     `;
@@ -1707,15 +1714,40 @@
         const next = (s.exercisePresets || []).filter((_, i) => i !== idx);
         await DB().saveSettings({ exercisePresets: next });
         render();
+      } else if (action === 'copy-backup-text') {
+        const payload = await DB().exportAllData();
+        const stats = summarizeBackupPayload(payload);
+        const text = JSON.stringify(payload);
+        try {
+          await navigator.clipboard.writeText(text);
+          if (stats.total === 0) {
+            showToast('복사됨 (주의: 저장된 기록이 0건입니다)');
+          } else {
+            showToast(`백업 복사 완료 (식단 ${stats.meals} · 운동 ${stats.exercises} · 수면 ${stats.sleeps} · 약 ${stats.meds})`);
+          }
+        } catch (_) {
+          openCopyFallbackModal(text, stats);
+        }
+      } else if (action === 'open-text-restore') {
+        openTextRestoreModal();
       } else if (action === 'export-json') {
         const payload = await DB().exportAllData();
+        const stats = summarizeBackupPayload(payload);
         const filename = `harulog-backup-${U().getTodayKey()}.json`;
         U().downloadFile(filename, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
-        showToast('JSON 백업 파일을 저장했습니다.');
+        if (stats.total === 0) {
+          showToast('파일 저장됨 (주의: 현재 화면에 저장된 기록이 0건입니다)');
+        } else {
+          showToast(`백업 저장 완료 (식단 ${stats.meals} · 운동 ${stats.exercises} · 수면 ${stats.sleeps} · 약 ${stats.meds})`);
+        }
       } else if (action === 'import-json') {
-        document.getElementById('jsonFileInput').click();
+        const inp = document.getElementById('jsonFileInput');
+        if (inp) {
+          inp.value = '';
+          inp.click();
+        }
       } else if (action === 'clear-all') {
-        if (confirm('모든 건강 기록을 초기화할까요? 삭제 전 JSON 백업을 권장합니다.')) {
+        if (confirm('모든 건강 기록을 초기화할까요? 삭제 전 백업을 권장합니다.')) {
           await DB().clearAllData();
           await Notif().checkNow();
           showToast('모든 데이터를 초기화했습니다.');
@@ -1738,25 +1770,188 @@
       }
     });
 
-    // JSON File Import Handler
+    // JSON File Import Handler (Mobile-safe FileReader + Preview Sheet, no native confirm)
     document.getElementById('jsonFileInput').addEventListener('change', async (e) => {
-      const file = e.target.files && e.target.files[0];
-      e.target.value = '';
+      const inputEl = e.target;
+      const file = inputEl.files && inputEl.files[0];
       if (!file) return;
       try {
-        const text = await file.text();
-        const parsed = JSON.parse(text);
-        const replace = confirm(
-          '백업 파일을 불러옵니다.\n\n[확인] 기존 데이터를 백업 파일로 덮어쓰기\n[취소] 기존 데이터에 병합하기'
-        );
-        await DB().importAllData(parsed, replace ? 'replace' : 'merge');
-        await Notif().checkNow();
-        showToast('데이터 복원이 완료되었습니다.');
-        render();
+        const rawText = await readFileAsText(file);
+        const cleaned = rawText.replace(/^\uFEFF/, '').trim();
+        const parsed = JSON.parse(cleaned);
+        if (!parsed || parsed.app !== 'HaruLog' || !parsed.data) {
+          throw new Error('하루로그 백업 파일 형식이 아닙니다.');
+        }
+        openRestorePreviewModal(parsed);
       } catch (err) {
-        alert('복원 실패: ' + (err.message || '파일 형식을 확인해 주세요.'));
+        showToast('복원 실패: ' + (err.message || '파일 형식을 확인해 주세요.'));
+      } finally {
+        inputEl.value = '';
       }
     });
+  }
+
+  function summarizeBackupPayload(payload) {
+    const d = (payload && payload.data) || {};
+    const meals = (d.meals || []).length;
+    const exercises = (d.exercises || []).length;
+    const sleeps = (d.sleeps || []).length;
+    const meds = (d.medLogs || []).filter((m) => m.taken).length;
+    const memos = (d.dailyLogs || []).filter((l) => l.memo && l.memo.trim()).length;
+
+    const dates = new Set();
+    (d.meals || []).forEach((x) => x.dateKey && dates.add(x.dateKey));
+    (d.exercises || []).forEach((x) => x.dateKey && dates.add(x.dateKey));
+    (d.sleeps || []).forEach((x) => x.dateKey && dates.add(x.dateKey));
+    (d.medLogs || []).forEach((x) => x.dateKey && x.taken && dates.add(x.dateKey));
+    (d.dailyLogs || []).forEach((x) => x.dateKey && x.memo && x.memo.trim() && dates.add(x.dateKey));
+
+    const sortedDates = Array.from(dates).sort();
+    return {
+      meals,
+      exercises,
+      sleeps,
+      meds,
+      memos,
+      total: meals + exercises + sleeps + meds + memos,
+      dates: sortedDates,
+      latestDate: sortedDates.length > 0 ? sortedDates[sortedDates.length - 1] : null,
+    };
+  }
+
+  function readFileAsText(file) {
+    if (file && typeof file.text === 'function') {
+      return file.text().catch(() => readWithFileReader(file));
+    }
+    return readWithFileReader(file);
+  }
+
+  function readWithFileReader(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('파일을 읽지 못했습니다.'));
+      reader.readAsText(file, 'utf-8');
+    });
+  }
+
+  function openCopyFallbackModal(text, stats) {
+    openSheetHtml(`
+      <div class="sheet-header">
+        <div class="sheet-title">백업 텍스트 복사</div>
+        <button type="button" class="icon-btn" id="btnCloseSheet" aria-label="닫기">${ICONS.close}</button>
+      </div>
+      <div class="restore-summary-box tabular">
+        식단 <strong>${stats.meals}</strong>건 · 운동 <strong>${stats.exercises}</strong>건 · 수면 <strong>${stats.sleeps}</strong>건 · 약 <strong>${stats.meds}</strong>건
+      </div>
+      <div class="form-group">
+        <label class="form-label">아래 텍스트를 전체 선택해 복사한 뒤 카카오톡으로 보내세요</label>
+        <textarea id="copyFallbackArea" class="memo-input" rows="5" readonly>${U().escapeHtml(text)}</textarea>
+      </div>
+      <button type="button" class="btn-primary" id="btnSelectCopyAll">전체 선택 및 복사</button>
+    `);
+    const panel = document.getElementById('sheetPanel');
+    panel.querySelector('#btnCloseSheet').addEventListener('click', closeSheet);
+    const area = panel.querySelector('#copyFallbackArea');
+    panel.querySelector('#btnSelectCopyAll').addEventListener('click', () => {
+      area.focus();
+      area.select();
+      try {
+        document.execCommand('copy');
+        showToast('백업 텍스트를 복사했습니다.');
+      } catch (_) {
+        showToast('선택된 텍스트를 길게 눌러 복사해 주세요.');
+      }
+    });
+  }
+
+  function openTextRestoreModal() {
+    openSheetHtml(`
+      <div class="sheet-header">
+        <div class="sheet-title">텍스트로 백업 복원</div>
+        <button type="button" class="icon-btn" id="btnCloseSheet" aria-label="닫기">${ICONS.close}</button>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="pasteBackupArea">복사한 하루로그 백업 텍스트 붙여넣기</label>
+        <textarea id="pasteBackupArea" class="memo-input" rows="6" placeholder='{"app":"HaruLog", ...}'></textarea>
+      </div>
+      <button type="button" class="btn-primary" id="btnParseBackupText">기록 확인하기</button>
+    `);
+    const panel = document.getElementById('sheetPanel');
+    panel.querySelector('#btnCloseSheet').addEventListener('click', closeSheet);
+    const area = panel.querySelector('#pasteBackupArea');
+    setTimeout(() => area && area.focus(), 60);
+    panel.querySelector('#btnParseBackupText').addEventListener('click', () => {
+      try {
+        const cleaned = (area.value || '').replace(/^\uFEFF/, '').trim();
+        if (!cleaned) {
+          showToast('백업 텍스트를 먼저 붙여넣어 주세요.');
+          return;
+        }
+        const parsed = JSON.parse(cleaned);
+        if (!parsed || parsed.app !== 'HaruLog' || !parsed.data) {
+          throw new Error('올바른 하루로그 백업 텍스트가 아닙니다.');
+        }
+        openRestorePreviewModal(parsed);
+      } catch (err) {
+        showToast('복원 실패: ' + (err.message || '텍스트 형식을 확인해 주세요.'));
+      }
+    });
+  }
+
+  function openRestorePreviewModal(payload) {
+    const stats = summarizeBackupPayload(payload);
+    const dateRangeText =
+      stats.dates.length > 0
+        ? stats.dates.length === 1
+          ? stats.dates[0]
+          : `${stats.dates[0]} ~ ${stats.latestDate} (${stats.dates.length}일)`
+        : '기록된 날짜 없음';
+
+    openSheetHtml(`
+      <div class="sheet-header">
+        <div class="sheet-title">백업 데이터 확인</div>
+        <button type="button" class="icon-btn" id="btnCloseSheet" aria-label="닫기">${ICONS.close}</button>
+      </div>
+      <div class="restore-summary-box tabular">
+        <div>포함된 기록: 식단 <strong>${stats.meals}</strong> · 운동 <strong>${stats.exercises}</strong> · 수면 <strong>${stats.sleeps}</strong> · 약복용 <strong>${stats.meds}</strong></div>
+        <div>기록 날짜: <strong>${U().escapeHtml(dateRangeText)}</strong></div>
+        ${
+          stats.total === 0
+            ? `<div class="restore-warn">이 백업 파일에는 저장된 건강 기록이 0건입니다. 기록이 실제로 입력된 화면에서 다시 백업해 주세요.</div>`
+            : ''
+        }
+      </div>
+      <div class="sheet-footer-row">
+        <button type="button" class="btn-secondary" style="flex:1; height:46px;" id="btnRestoreMerge">기존에 합치기</button>
+        <button type="button" class="btn-primary" id="btnRestoreReplace">덮어쓰기 복원</button>
+      </div>
+    `);
+
+    const panel = document.getElementById('sheetPanel');
+    panel.querySelector('#btnCloseSheet').addEventListener('click', closeSheet);
+
+    const runRestore = async (mode) => {
+      try {
+        await DB().importAllData(payload, mode);
+        await Notif().checkNow();
+        closeSheet();
+        state.activeTab = 'home';
+        const todayKey = U().getTodayKey();
+        if (stats.latestDate && !stats.dates.includes(todayKey)) {
+          state.selectedDate = stats.latestDate;
+        } else {
+          state.selectedDate = todayKey;
+        }
+        await render();
+        showToast(`복원 완료 (식단 ${stats.meals} · 운동 ${stats.exercises} · 수면 ${stats.sleeps} · 약 ${stats.meds})`);
+      } catch (err) {
+        showToast('복원 중 오류: ' + (err.message || '다시 시도해 주세요.'));
+      }
+    };
+
+    panel.querySelector('#btnRestoreMerge').addEventListener('click', () => runRestore('merge'));
+    panel.querySelector('#btnRestoreReplace').addEventListener('click', () => runRestore('replace'));
   }
 
   /* ==================== BOOTSTRAP ==================== */
