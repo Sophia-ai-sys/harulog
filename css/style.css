@@ -21,6 +21,8 @@
   --color-sleep-soft: #EEF2FF;
   --color-period: #E11D48;
   --color-period-soft: #FFF1F2;
+  --color-read: #0D9488;
+  --color-read-soft: #F0FDFA;
   --color-danger: #DC2626;
   --color-danger-soft: #FEF2F2;
 
@@ -386,6 +388,7 @@ button:focus-visible {
 .domain-icon.ex { background: var(--color-ex-soft); color: var(--color-ex); }
 .domain-icon.sleep { background: var(--color-sleep-soft); color: var(--color-sleep); }
 .domain-icon.period { background: var(--color-period-soft); color: var(--color-period); }
+.domain-icon.read { background: var(--color-read-soft); color: var(--color-read); }
 
 .card-title {
   font-size: 15px;
@@ -601,6 +604,15 @@ button:focus-visible {
   border-radius: 7px;
   flex-shrink: 0;
 }
+.read-duration-pill {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-read);
+  background: var(--color-read-soft);
+  padding: 3px 8px;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
 
 /* Sleep Card Body */
 .sleep-display {
@@ -776,12 +788,15 @@ button:focus-visible {
 /* Segmented Tabs */
 .seg-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 4px;
   background: var(--bg-subtle);
   padding: 4px;
   border-radius: 12px;
   margin-bottom: 18px;
+}
+.seg-tabs.cols-3 {
+  grid-template-columns: repeat(3, 1fr);
 }
 .seg-tabs.cols-2 {
   grid-template-columns: repeat(2, 1fr);
@@ -1032,6 +1047,7 @@ button:focus-visible {
 .cal-dot.ex { background: var(--color-ex); }
 .cal-dot.sleep { background: var(--color-sleep); }
 .cal-dot.period { background: var(--color-period); }
+.cal-dot.read { background: var(--color-read); }
 .cal-cell.is-period:not(.is-selected) {
   background: var(--color-period-soft);
 }
@@ -1092,6 +1108,7 @@ button:focus-visible {
 .day-preview-tag.ex { background: var(--color-ex-soft); color: var(--color-ex); }
 .day-preview-tag.sleep { background: var(--color-sleep-soft); color: var(--color-sleep); }
 .day-preview-tag.period { background: var(--color-period-soft); color: var(--color-period); }
+.day-preview-tag.read { background: var(--color-read-soft); color: var(--color-read); }
 
 /* Period Card & Cycle Summary */
 .period-display {

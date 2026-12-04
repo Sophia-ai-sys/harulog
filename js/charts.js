@@ -102,8 +102,7 @@
     `;
   }
 
-  function buildExerciseChartSvg(days) {
-    // days: [{ dateKey, label, totalMin }]
+  function buildBarChartSvg(days, colorHex, emptyText, ariaLabel) {
     const W = 460;
     const H = 156;
     const padL = 34;
@@ -145,10 +144,10 @@
           <g>
             ${
               val > 0
-                ? `<rect x="${(cx - barW / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(3, h).toFixed(1)}" rx="4" fill="#EA580C" fill-opacity="0.85"><title>${d.dateKey}: ${val}분</title></rect>`
+                ? `<rect x="${(cx - barW / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(3, h).toFixed(1)}" rx="4" fill="${colorHex}" fill-opacity="0.85"><title>${d.dateKey}: ${val}분</title></rect>`
                 : `<rect x="${(cx - barW / 2).toFixed(1)}" y="${(padT + plotH - 2).toFixed(1)}" width="${barW.toFixed(1)}" height="2" rx="1" fill="#F1F3F5"/>`
             }
-            ${showVal ? `<text x="${cx.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="500" fill="#EA580C" class="tabular">${val}</text>` : ''}
+            ${showVal ? `<text x="${cx.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="500" fill="${colorHex}" class="tabular">${val}</text>` : ''}
             ${showLabel ? `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#9CA3AF" class="tabular">${U().escapeHtml(d.label)}</text>` : ''}
           </g>
         `;
@@ -156,16 +155,24 @@
       .join('');
 
     const emptyNotice = !hasAny
-      ? `<text x="${padL + plotW / 2}" y="${padT + plotH / 2}" text-anchor="middle" font-size="12" fill="#9CA3AF">기록된 운동 데이터가 아직 없습니다</text>`
+      ? `<text x="${padL + plotW / 2}" y="${padT + plotH / 2}" text-anchor="middle" font-size="12" fill="#9CA3AF">${U().escapeHtml(emptyText)}</text>`
       : '';
 
     return `
-      <svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="운동 시간 막대 차트">
+      <svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="${U().escapeHtml(ariaLabel)}">
         ${gridLines}
         ${bars}
         ${emptyNotice}
       </svg>
     `;
+  }
+
+  function buildExerciseChartSvg(days) {
+    return buildBarChartSvg(days, '#EA580C', '기록된 운동 데이터가 아직 없습니다', '운동 시간 막대 차트');
+  }
+
+  function buildReadingChartSvg(days) {
+    return buildBarChartSvg(days, '#0D9488', '기록된 독서 데이터가 아직 없습니다', '독서 시간 막대 차트');
   }
 
   function buildMealWindowHtml(avgFirstMin, avgLastMin, avgMealsPerDay) {
@@ -215,6 +222,7 @@
   window.HaruLog.charts = {
     buildSleepChartSvg,
     buildExerciseChartSvg,
+    buildReadingChartSvg,
     buildMealWindowHtml,
   };
 })();

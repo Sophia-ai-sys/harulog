@@ -3,7 +3,7 @@
   const U = () => window.HaruLog.utils;
 
   const DB_NAME = 'HaruLogDB';
-  const DB_VERSION = 2;
+  const DB_VERSION = 3;
   const FALLBACK_KEY = 'harulog_fallback_v1';
 
   const DEFAULT_SCHEDULES = [
@@ -34,6 +34,7 @@
       exercises: {},
       sleeps: {},
       periods: {},
+      readings: {},
       medSchedules: {},
       medLogs: {},
       meta: {},
@@ -72,6 +73,10 @@
         }
         if (!db.objectStoreNames.contains('periods')) {
           db.createObjectStore('periods', { keyPath: 'dateKey' });
+        }
+        if (!db.objectStoreNames.contains('readings')) {
+          const s = db.createObjectStore('readings', { keyPath: 'id' });
+          s.createIndex('byDate', 'dateKey', { unique: false });
         }
         if (!db.objectStoreNames.contains('medSchedules')) {
           db.createObjectStore('medSchedules', { keyPath: 'id' });
@@ -231,12 +236,13 @@
   }
 
   async function getDayData(dateKey) {
-    const [dailyLog, meals, exercises, sleep, period, medLogs, schedules] = await Promise.all([
+    const [dailyLog, meals, exercises, sleep, period, readings, medLogs, schedules] = await Promise.all([
       getByKey('dailyLogs', dateKey),
       getAllByDate('meals', dateKey),
       getAllByDate('exercises', dateKey),
       getByKey('sleeps', dateKey),
       getByKey('periods', dateKey),
+      getAllByDate('readings', dateKey),
       getAllByDate('medLogs', dateKey),
       getMedSchedules(),
     ]);
@@ -246,6 +252,10 @@
     );
 
     const sortedExercises = (exercises || []).sort((a, b) =>
+      (a.createdAt || '').localeCompare(b.createdAt || '')
+    );
+
+    const sortedReadings = (readings || []).sort((a, b) =>
       (a.createdAt || '').localeCompare(b.createdAt || '')
     );
 
@@ -321,6 +331,7 @@
       exercises: sortedExercises,
       sleep: sleep || null,
       period: period || null,
+      readings: sortedReadings,
       medItems,
       schedules,
     };
@@ -548,12 +559,45 @@
     };
   }
 
+  async function saveReading(entry) {
+    const item = {
+      id: entry.id || U().generateId('read'),
+      dateKey: entry.dateKey,
+      durationMin: Math.max(1, Number(entry.durationMin) || 30),
+      bookTitle: (entry.bookTitle || '').trim(),
+      createdAt: entry.createdAt || new Date().toISOString(),
+    };
+    await putItem('readings', item, 'id');
+    return item;
+  }
+
+  async function deleteReading(id) {
+    await deleteByKey('readings', id);
+  }
+
+  async function getRecentBookTitles(limit) {
+    const all = (await getAll('readings')) || [];
+    const seen = new Set();
+    const list = [];
+    const recent = all.slice().sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    for (const r of recent) {
+      const t = (r.bookTitle || '').trim();
+      if (t && !seen.has(t)) {
+        seen.add(t);
+        list.push(t);
+      }
+      if (list.length >= (limit || 8)) break;
+    }
+    return list;
+  }
+
   async function getAllRangeData(startDateKey, endDateKey) {
-    const [meals, exercises, sleeps, periods, medLogs, schedules] = await Promise.all([
+    const [meals, exercises, sleeps, periods, readings, medLogs, schedules] = await Promise.all([
       getAll('meals'),
       getAll('exercises'),
       getAll('sleeps'),
       getAll('periods'),
+      getAll('readings'),
       getAll('medLogs'),
       getMedSchedules(),
     ]);
@@ -565,6 +609,7 @@
       exercises: (exercises || []).filter((x) => inRange(x.dateKey)),
       sleeps: (sleeps || []).filter((x) => inRange(x.dateKey)),
       periods: (periods || []).filter((x) => inRange(x.dateKey)),
+      readings: (readings || []).filter((x) => inRange(x.dateKey)),
       medLogs: (medLogs || []).filter((x) => inRange(x.dateKey)),
       schedules,
     };
@@ -599,12 +644,13 @@
   }
 
   async function exportAllData() {
-    const [dailyLogs, meals, exercises, sleeps, periods, medSchedules, medLogs, settings] = await Promise.all([
+    const [dailyLogs, meals, exercises, sleeps, periods, readings, medSchedules, medLogs, settings] = await Promise.all([
       getAll('dailyLogs'),
       getAll('meals'),
       getAll('exercises'),
       getAll('sleeps'),
       getAll('periods'),
+      getAll('readings'),
       getAll('medSchedules'),
       getAll('medLogs'),
       getSettings(),
@@ -620,6 +666,7 @@
         exercises: exercises || [],
         sleeps: sleeps || [],
         periods: periods || [],
+        readings: readings || [],
         medSchedules: medSchedules || [],
         medLogs: medLogs || [],
         settings,
@@ -640,6 +687,7 @@
         clearStore('exercises'),
         clearStore('sleeps'),
         clearStore('periods'),
+        clearStore('readings'),
         clearStore('medSchedules'),
         clearStore('medLogs'),
       ]);
@@ -660,6 +708,9 @@
     for (const item of d.periods || []) {
       if (item.dateKey) await putItem('periods', item, 'dateKey');
     }
+    for (const item of d.readings || []) {
+      if (item.id && item.dateKey) await putItem('readings', item, 'id');
+    }
     for (const item of d.medSchedules || []) {
       if (item.id) await putItem('medSchedules', item, 'id');
     }
@@ -679,6 +730,7 @@
       clearStore('exercises'),
       clearStore('sleeps'),
       clearStore('periods'),
+      clearStore('readings'),
       clearStore('medSchedules'),
       clearStore('medLogs'),
       clearStore('meta'),
@@ -705,6 +757,9 @@
     deletePeriod,
     getAllPeriods,
     computeCycleStats,
+    saveReading,
+    deleteReading,
+    getRecentBookTitles,
     toggleScheduledMed,
     markScheduledMedTaken,
     savePrnMed,

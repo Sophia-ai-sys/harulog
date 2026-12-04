@@ -11,6 +11,7 @@
     ex: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>`,
     sleep: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
     period: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>`,
+    read: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
     eval: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`,
     check: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
     left: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`,
@@ -254,6 +255,10 @@
     const totalExKm =
       Math.round(dayData.exercises.reduce((sum, e) => sum + (Number(e.distanceKm) || 0), 0) * 100) /
       100;
+    const totalReadMin = (dayData.readings || []).reduce(
+      (sum, r) => sum + (Number(r.durationMin) || 0),
+      0
+    );
 
     container.innerHTML = `
       <!-- Date Navigator -->
@@ -476,6 +481,44 @@
         }
       </section>
 
+      <!-- 4.6 Reading Card -->
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title-group">
+            <span class="domain-icon read">${ICONS.read}</span>
+            <div>
+              <div class="card-title">독서</div>
+              <div class="card-meta tabular">${totalReadMin > 0 ? `총 ${U().formatDuration(totalReadMin)}` : '오늘 읽은 시간을 기록해요'}</div>
+            </div>
+          </div>
+          <button type="button" class="card-add-btn" data-action="open-add" data-tab="reading">${ICONS.plus} 기록</button>
+        </div>
+        ${
+          !dayData.readings || dayData.readings.length === 0
+            ? `<div class="empty-state">아직 기록된 독서 시간이 없습니다</div>`
+            : `<div class="meal-list">
+                ${dayData.readings
+                  .map(
+                    (rd) => `
+                  <div class="entry-row">
+                    <div class="entry-main">
+                      <span class="read-duration-pill tabular">${rd.durationMin}분</span>
+                      <div class="entry-text-wrap">
+                        <div class="entry-title">${U().escapeHtml(rd.bookTitle || '독서')}</div>
+                      </div>
+                    </div>
+                    <div class="entry-actions">
+                      <button type="button" class="icon-btn" data-action="edit-read" data-id="${U().escapeHtml(rd.id)}" aria-label="독서 수정">${ICONS.edit}</button>
+                      <button type="button" class="icon-btn" data-action="delete-read" data-id="${U().escapeHtml(rd.id)}" aria-label="독서 삭제">${ICONS.trash}</button>
+                    </div>
+                  </div>
+                `
+                  )
+                  .join('')}
+              </div>`
+        }
+      </section>
+
       <!-- 5. Daily Health Evaluation (Hyperlipidemia & Diabetes) -->
       ${buildEvalCardHtml(evaluation, state.evalFilter)}
 
@@ -541,6 +584,7 @@
     const hasEx = new Set(rangeData.exercises.map((e) => e.dateKey));
     const hasSleep = new Set(rangeData.sleeps.map((s) => s.dateKey));
     const hasPeriod = new Set(rangeData.periods.map((p) => p.dateKey));
+    const hasRead = new Set((rangeData.readings || []).map((r) => r.dateKey));
     const predictedSet = cycleStats.predictedDates || new Set();
 
     const todayKey = U().getTodayKey();
@@ -562,6 +606,12 @@
     const sleepSummary = selDay.sleep
       ? `${U().formatDuration(selDay.sleep.durationMin)} (${selDay.sleep.bedTime}→${selDay.sleep.wakeTime} · ${U().getSleepQualityLabel(selDay.sleep.quality)})`
       : '기록 없음';
+    const readSummary =
+      selDay.readings && selDay.readings.length > 0
+        ? selDay.readings
+            .map((r) => (r.bookTitle ? `${r.bookTitle} ${r.durationMin}분` : `${r.durationMin}분`))
+            .join(', ')
+        : '';
 
     container.innerHTML = `
       <section class="card">
@@ -585,6 +635,7 @@
                 hasDiet.has(cell.dateKey) ? `<span class="cal-dot diet"></span>` : '',
                 hasEx.has(cell.dateKey) ? `<span class="cal-dot ex"></span>` : '',
                 hasSleep.has(cell.dateKey) ? `<span class="cal-dot sleep"></span>` : '',
+                hasRead.has(cell.dateKey) ? `<span class="cal-dot read"></span>` : '',
                 isPeriodDay ? `<span class="cal-dot period"></span>` : '',
               ].join('');
               return `
@@ -602,6 +653,7 @@
           <span class="legend-item"><span class="cal-dot diet"></span>식단</span>
           <span class="legend-item"><span class="cal-dot ex"></span>운동</span>
           <span class="legend-item"><span class="cal-dot sleep"></span>수면</span>
+          <span class="legend-item"><span class="cal-dot read"></span>독서</span>
           <span class="legend-item"><span class="cal-dot period"></span>생리</span>
           ${cycleStats.nextPredictedStart ? `<span class="legend-item"><span class="cal-dot-predicted"></span>예정</span>` : ''}
         </div>
@@ -635,6 +687,16 @@
             <span class="day-preview-tag sleep">수면</span>
             <span class="tabular">${U().escapeHtml(sleepSummary)}</span>
           </div>
+          ${
+            readSummary
+              ? `
+            <div class="day-preview-row">
+              <span class="day-preview-tag read">독서</span>
+              <span>${U().escapeHtml(readSummary)}</span>
+            </div>
+          `
+              : ''
+          }
           ${
             selDay.period
               ? `
@@ -701,6 +763,28 @@
       Math.round(rangeData.exercises.reduce((a, b) => a + (Number(b.distanceKm) || 0), 0) * 100) /
       100;
     const activeExDays = Array.from(exMinByDate.values()).filter((v) => v > 0).length;
+
+    // Reading metrics
+    const readMinByDate = new Map();
+    (rangeData.readings || []).forEach((r) => {
+      readMinByDate.set(
+        r.dateKey,
+        (readMinByDate.get(r.dateKey) || 0) + (Number(r.durationMin) || 0)
+      );
+    });
+    const readDays = dateKeys.map((dk) => {
+      const d = U().parseDateKey(dk);
+      return {
+        dateKey: dk,
+        label: N <= 7 ? `${d.getDate()}(${U().WEEKDAYS_KO[d.getDay()]})` : `${d.getMonth() + 1}/${d.getDate()}`,
+        totalMin: readMinByDate.get(dk) || 0,
+      };
+    });
+    const totalReadMin = (rangeData.readings || []).reduce(
+      (a, b) => a + (Number(b.durationMin) || 0),
+      0
+    );
+    const activeReadDays = Array.from(readMinByDate.values()).filter((v) => v > 0).length;
 
     // Medication compliance per active schedule
     const activeSchedules = rangeData.schedules.filter((s) => s.enabled);
@@ -791,6 +875,18 @@
           <span class="card-meta tabular">총 ${totalExMin}분</span>
         </div>
         ${Charts().buildExerciseChartSvg(exDays)}
+      </section>
+
+      <!-- Reading Chart -->
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title-group">
+            <span class="domain-icon read">${ICONS.read}</span>
+            <div class="card-title">일별 독서 시간</div>
+          </div>
+          <span class="card-meta tabular">${activeReadDays}일 · 총 ${U().formatDuration(totalReadMin)}</span>
+        </div>
+        ${Charts().buildReadingChartSvg(readDays)}
       </section>
 
       <!-- Med Compliance -->
@@ -1240,9 +1336,10 @@
     const isEdit = Boolean(editRecord);
     const activeTab = tab || 'meal';
 
-    const [settings, recentFoods, dayData] = await Promise.all([
+    const [settings, recentFoods, recentBooks, dayData] = await Promise.all([
       DB().getSettings(),
       DB().getRecentFoodNames(12),
+      DB().getRecentBookTitles(8),
       DB().getDayData(dateKey),
     ]);
 
@@ -1253,6 +1350,7 @@
         <button type="button" class="seg-btn ${activeTab === 'meal' ? 'active' : ''}" data-sheet-tab="meal">식단</button>
         <button type="button" class="seg-btn ${activeTab === 'exercise' ? 'active' : ''}" data-sheet-tab="exercise">운동</button>
         <button type="button" class="seg-btn ${activeTab === 'sleep' ? 'active' : ''}" data-sheet-tab="sleep">수면</button>
+        <button type="button" class="seg-btn ${activeTab === 'reading' ? 'active' : ''}" data-sheet-tab="reading">독서</button>
       </div>
     `;
 
@@ -1411,6 +1509,45 @@
           </div>
         </form>
       `;
+    } else if (activeTab === 'reading') {
+      const rd = editRecord || { durationMin: 30, bookTitle: '' };
+      const quickReadMins = [10, 20, 30, 45, 60];
+      formHtml = `
+        <form id="recordForm" data-form-type="reading">
+          <div class="form-group">
+            <label class="form-label" for="readMin">독서 시간 (분)</label>
+            <input type="number" id="readMin" class="form-input tabular" min="1" max="600" required value="${rd.durationMin}" />
+            <div class="chip-wrap">
+              ${quickReadMins
+                .map(
+                  (q) =>
+                    `<button type="button" class="chip tabular ${Number(rd.durationMin) === q ? 'active' : ''}" data-pick-read-min="${q}">${q}분</button>`
+                )
+                .join('')}
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="readBook">책 제목 (선택)</label>
+            <input type="text" id="readBook" class="form-input" placeholder="비워두고 시간만 기록해도 돼요" value="${U().escapeHtml(rd.bookTitle || '')}" autocomplete="off" />
+            ${
+              recentBooks.length > 0
+                ? `<div class="chip-wrap">
+                    ${recentBooks
+                      .map(
+                        (b) =>
+                          `<button type="button" class="chip ${rd.bookTitle === b ? 'active' : ''}" data-pick-book="${U().escapeHtml(b)}">${U().escapeHtml(b)}</button>`
+                      )
+                      .join('')}
+                  </div>`
+                : ''
+            }
+          </div>
+          <div class="sheet-footer-row">
+            ${isEdit ? `<button type="button" class="btn-danger-outline" id="btnSheetDelete">삭제</button>` : ''}
+            <button type="submit" class="btn-primary">${isEdit ? '수정 완료' : '독서 저장'}</button>
+          </div>
+        </form>
+      `;
     }
 
     openSheetHtml(`
@@ -1527,6 +1664,26 @@
       });
     }
 
+    // Reading helpers
+    const readMinInput = panel.querySelector('#readMin');
+    const readBookInput = panel.querySelector('#readBook');
+    if (readMinInput) {
+      panel.querySelectorAll('[data-pick-read-min]').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          readMinInput.value = chip.dataset.pickReadMin;
+          panel.querySelectorAll('[data-pick-read-min]').forEach((c) => c.classList.toggle('active', c === chip));
+        });
+      });
+      if (readBookInput) {
+        panel.querySelectorAll('[data-pick-book]').forEach((chip) => {
+          chip.addEventListener('click', () => {
+            readBookInput.value = chip.dataset.pickBook;
+            panel.querySelectorAll('[data-pick-book]').forEach((c) => c.classList.toggle('active', c === chip));
+          });
+        });
+      }
+    }
+
     // Delete from edit sheet
     const delBtn = panel.querySelector('#btnSheetDelete');
     if (delBtn) {
@@ -1540,6 +1697,9 @@
         } else if (activeTab === 'sleep') {
           await DB().deleteSleep(dateKey);
           showToast('수면 기록을 삭제했습니다.');
+        } else if (activeTab === 'reading' && editRecord) {
+          await DB().deleteReading(editRecord.id);
+          showToast('독서 기록을 삭제했습니다.');
         }
         closeSheet();
         render();
@@ -1587,6 +1747,15 @@
           memo: panel.querySelector('#sleepMemo').value.trim(),
         });
         showToast('수면 기록을 저장했습니다.');
+      } else if (activeTab === 'reading') {
+        await DB().saveReading({
+          id: editRecord ? editRecord.id : undefined,
+          dateKey,
+          durationMin: Number(readMinInput.value) || 30,
+          bookTitle: readBookInput ? readBookInput.value.trim() : '',
+          createdAt: editRecord ? editRecord.createdAt : undefined,
+        });
+        showToast(isEdit ? '독서 기록을 수정했습니다.' : '독서 시간을 기록했습니다.');
       }
       closeSheet();
       render();
@@ -1784,6 +1953,14 @@
         await DB().deleteExercise(btn.dataset.id);
         showToast('운동 기록을 삭제했습니다.');
         render();
+      } else if (action === 'edit-read') {
+        const dayData = await DB().getDayData(state.selectedDate);
+        const rd = (dayData.readings || []).find((r) => r.id === btn.dataset.id);
+        if (rd) openRecordSheet('reading', rd);
+      } else if (action === 'delete-read') {
+        await DB().deleteReading(btn.dataset.id);
+        showToast('독서 기록을 삭제했습니다.');
+        render();
       } else if (action === 'set-cal-sub') {
         state.calSubTab = btn.dataset.sub;
         render();
@@ -1948,6 +2125,7 @@
     const exercises = (d.exercises || []).length;
     const sleeps = (d.sleeps || []).length;
     const periods = (d.periods || []).length;
+    const readings = (d.readings || []).length;
     const meds = (d.medLogs || []).filter((m) => m.taken).length;
     const memos = (d.dailyLogs || []).filter((l) => l.memo && l.memo.trim()).length;
 
@@ -1956,6 +2134,7 @@
     (d.exercises || []).forEach((x) => x.dateKey && dates.add(x.dateKey));
     (d.sleeps || []).forEach((x) => x.dateKey && dates.add(x.dateKey));
     (d.periods || []).forEach((x) => x.dateKey && dates.add(x.dateKey));
+    (d.readings || []).forEach((x) => x.dateKey && dates.add(x.dateKey));
     (d.medLogs || []).forEach((x) => x.dateKey && x.taken && dates.add(x.dateKey));
     (d.dailyLogs || []).forEach((x) => x.dateKey && x.memo && x.memo.trim() && dates.add(x.dateKey));
 
@@ -1965,9 +2144,10 @@
       exercises,
       sleeps,
       periods,
+      readings,
       meds,
       memos,
-      total: meals + exercises + sleeps + periods + meds + memos,
+      total: meals + exercises + sleeps + periods + readings + meds + memos,
       dates: sortedDates,
       latestDate: sortedDates.length > 0 ? sortedDates[sortedDates.length - 1] : null,
     };
@@ -2068,7 +2248,7 @@
         <button type="button" class="icon-btn" id="btnCloseSheet" aria-label="닫기">${ICONS.close}</button>
       </div>
       <div class="restore-summary-box tabular">
-        <div>포함된 기록: 식단 <strong>${stats.meals}</strong> · 운동 <strong>${stats.exercises}</strong> · 수면 <strong>${stats.sleeps}</strong> · 약복용 <strong>${stats.meds}</strong> · 생리 <strong>${stats.periods}</strong></div>
+        <div>포함된 기록: 식단 <strong>${stats.meals}</strong> · 운동 <strong>${stats.exercises}</strong> · 수면 <strong>${stats.sleeps}</strong> · 약복용 <strong>${stats.meds}</strong> · 독서 <strong>${stats.readings}</strong> · 생리 <strong>${stats.periods}</strong></div>
         <div>기록 날짜: <strong>${U().escapeHtml(dateRangeText)}</strong></div>
         ${
           stats.total === 0
