@@ -1,0 +1,29 @@
+{
+  "name": "하루로그 (HaruLog) - 매일 건강 기록",
+  "short_name": "하루로그",
+  "description": "매일 식단, 운동, 수면, 약복용을 깔끔하게 기록하는 개인 건강 웹앱",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#FAFAFA",
+  "theme_color": "#FFFFFF",
+  "orientation": "portrait-primary",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

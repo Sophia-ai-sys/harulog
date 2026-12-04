@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="116" fill="#FFFFFF"/>
+  <rect x="16" y="16" width="480" height="480" rx="104" fill="#FAFAFA" stroke="#EAECEF" stroke-width="12"/>
+  <g transform="translate(128, 128)">
+    <!-- 4 minimal domain dots arranged in a balanced 2x2 grid -->
+    <circle cx="72" cy="72" r="46" fill="#EFF6FF" stroke="#2563EB" stroke-width="12"/>
+    <circle cx="184" cy="72" r="46" fill="#F0FDF4" stroke="#16A34A" stroke-width="12"/>
+    <circle cx="72" cy="184" r="46" fill="#FFF7ED" stroke="#EA580C" stroke-width="12"/>
+    <circle cx="184" cy="184" r="46" fill="#EEF2FF" stroke="#4F46E5" stroke-width="12"/>
+    <!-- Subtle inner dots -->
+    <circle cx="72" cy="72" r="14" fill="#2563EB"/>
+    <circle cx="184" cy="72" r="14" fill="#16A34A"/>
+    <circle cx="72" cy="184" r="14" fill="#EA580C"/>
+    <circle cx="184" cy="184" r="14" fill="#4F46E5"/>
+  </g>
+</svg>
