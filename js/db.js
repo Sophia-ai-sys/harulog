@@ -16,7 +16,7 @@
     weeklyExerciseGoal: 4,
     notificationsEnabled: true,
     foodPresets: ['아메리카노', '그릭요거트', '닭가슴살 샐러드', '현미밥', '삶은 달걀', '사과', '견과류'],
-    exercisePresets: ['걷기', '러닝', '근력 운동', '스트레칭', '요가/필라테스', '자전거'],
+    exercisePresets: ['걷기', '달리기', '근력 운동', '스트레칭', '요가/필라테스', '자전거'],
     seeded: true,
   };
 
@@ -348,11 +348,18 @@
   }
 
   async function saveExercise(entry) {
+    const rawDist = entry.distanceKm;
+    const parsedDist = rawDist !== '' && rawDist != null ? Number(rawDist) : null;
+    const distanceKm =
+      Number.isFinite(parsedDist) && parsedDist > 0
+        ? Math.round(parsedDist * 100) / 100
+        : null;
     const item = {
       id: entry.id || U().generateId('ex'),
       dateKey: entry.dateKey,
       name: (entry.name || '').trim(),
       durationMin: Math.max(1, Number(entry.durationMin) || 30),
+      distanceKm,
       intensity: entry.intensity || 'medium',
       memo: (entry.memo || '').trim(),
       createdAt: entry.createdAt || new Date().toISOString(),

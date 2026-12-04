@@ -206,6 +206,10 @@
     `;
   }
 
+  function isDistanceExercise(name) {
+    return /(걷기|산책|달리기|러닝|조깅|마라톤|트레드밀|러닝머신|런닝)/i.test(name || '');
+  }
+
   /* ==================== HOME VIEW ==================== */
   async function renderHome(container) {
     const dateKey = state.selectedDate;
@@ -217,6 +221,9 @@
     const medTotal = dayData.medItems.length;
     const medDone = dayData.medItems.filter((m) => m.taken).length;
     const totalExMin = dayData.exercises.reduce((sum, e) => sum + (Number(e.durationMin) || 0), 0);
+    const totalExKm =
+      Math.round(dayData.exercises.reduce((sum, e) => sum + (Number(e.distanceKm) || 0), 0) * 100) /
+      100;
 
     container.innerHTML = `
       <!-- Date Navigator -->
@@ -341,7 +348,7 @@
             <span class="domain-icon ex">${ICONS.ex}</span>
             <div>
               <div class="card-title">운동</div>
-              <div class="card-meta tabular">${totalExMin > 0 ? `총 ${U().formatDuration(totalExMin)}` : '오늘의 움직임을 남겨보세요'}</div>
+              <div class="card-meta tabular">${totalExMin > 0 ? `총 ${U().formatDuration(totalExMin)}${totalExKm > 0 ? ` · ${totalExKm}km` : ''}` : '오늘의 움직임을 남겨보세요'}</div>
             </div>
           </div>
           <button type="button" class="card-add-btn" data-action="open-add" data-tab="exercise">${ICONS.plus} 기록</button>
@@ -358,7 +365,7 @@
                       <span class="ex-duration-pill tabular">${ex.durationMin}분</span>
                       <div class="entry-text-wrap">
                         <div class="entry-title">${U().escapeHtml(ex.name)}</div>
-                        <div class="entry-sub">${U().getIntensityLabel(ex.intensity)}${ex.memo ? ` · ${U().escapeHtml(ex.memo)}` : ''}</div>
+                        <div class="entry-sub tabular">${ex.distanceKm ? `${ex.distanceKm}km · ` : ''}${U().getIntensityLabel(ex.intensity)}${ex.memo ? ` · ${U().escapeHtml(ex.memo)}` : ''}</div>
                       </div>
                     </div>
                     <div class="entry-actions">
@@ -474,7 +481,9 @@
         : '기록 없음';
     const exSummary =
       selDay.exercises.length > 0
-        ? selDay.exercises.map((e) => `${e.name} ${e.durationMin}분`).join(', ')
+        ? selDay.exercises
+            .map((e) => `${e.name} ${e.durationMin}분${e.distanceKm ? ` (${e.distanceKm}km)` : ''}`)
+            .join(', ')
         : '기록 없음';
     const sleepSummary = selDay.sleep
       ? `${U().formatDuration(selDay.sleep.durationMin)} (${selDay.sleep.bedTime}→${selDay.sleep.wakeTime} · ${U().getSleepQualityLabel(selDay.sleep.quality)})`
@@ -594,6 +603,9 @@
       };
     });
     const totalExMin = rangeData.exercises.reduce((a, b) => a + (Number(b.durationMin) || 0), 0);
+    const totalExKm =
+      Math.round(rangeData.exercises.reduce((a, b) => a + (Number(b.distanceKm) || 0), 0) * 100) /
+      100;
     const activeExDays = Array.from(exMinByDate.values()).filter((v) => v > 0).length;
 
     // Medication compliance per active schedule
@@ -654,7 +666,7 @@
         <div class="kpi-card">
           <div class="kpi-label">총 운동</div>
           <div class="kpi-value tabular">${activeExDays}일 · ${totalExMin}분</div>
-          <div class="kpi-sub tabular">주간 목표 ${settings.weeklyExerciseGoal}일</div>
+          <div class="kpi-sub tabular">${totalExKm > 0 ? `누적 ${totalExKm}km · ` : ''}주간 목표 ${settings.weeklyExerciseGoal}일</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">식단 기록</div>
@@ -1144,9 +1156,11 @@
         </form>
       `;
     } else if (activeTab === 'exercise') {
-      const ex = editRecord || { name: '', durationMin: 30, intensity: 'medium', memo: '' };
+      const ex = editRecord || { name: '', durationMin: 30, distanceKm: null, intensity: 'medium', memo: '' };
       const presets = settings.exercisePresets || [];
       const quickMins = [15, 30, 45, 60];
+      const quickKms = [1, 2, 3, 5, 10];
+      const showDist = isDistanceExercise(ex.name) || Boolean(ex.distanceKm);
       const intensities = [
         { k: 'low', l: '가볍게' },
         { k: 'medium', l: '보통' },
@@ -1156,7 +1170,7 @@
         <form id="recordForm" data-form-type="exercise">
           <div class="form-group">
             <label class="form-label" for="exName">운동 종류</label>
-            <input type="text" id="exName" class="form-input" required placeholder="예: 걷기, 스트레칭, 근력 운동" value="${U().escapeHtml(ex.name)}" autocomplete="off" />
+            <input type="text" id="exName" class="form-input" required placeholder="예: 걷기, 달리기, 근력 운동" value="${U().escapeHtml(ex.name)}" autocomplete="off" />
             <div class="chip-wrap">
               ${presets
                 .map((p) => `<button type="button" class="chip ${ex.name === p ? 'active' : ''}" data-pick-ex="${U().escapeHtml(p)}">${U().escapeHtml(p)}</button>`)
@@ -1169,6 +1183,15 @@
             <div class="chip-wrap">
               ${quickMins
                 .map((q) => `<button type="button" class="chip tabular ${Number(ex.durationMin) === q ? 'active' : ''}" data-pick-min="${q}">${q}분</button>`)
+                .join('')}
+            </div>
+          </div>
+          <div class="form-group" id="exDistGroup" ${showDist ? '' : 'hidden'}>
+            <label class="form-label" for="exDist">거리 (km · 선택)</label>
+            <input type="number" id="exDist" class="form-input tabular" min="0.1" max="200" step="0.1" inputmode="decimal" placeholder="예: 3.5" value="${ex.distanceKm != null ? ex.distanceKm : ''}" />
+            <div class="chip-wrap">
+              ${quickKms
+                .map((km) => `<button type="button" class="chip tabular ${Number(ex.distanceKm) === km ? 'active' : ''}" data-pick-km="${km}">${km}km</button>`)
                 .join('')}
             </div>
           </div>
@@ -1297,13 +1320,22 @@
     // Exercise helpers
     const exNameInput = panel.querySelector('#exName');
     const exMinInput = panel.querySelector('#exMin');
+    const exDistGroup = panel.querySelector('#exDistGroup');
+    const exDistInput = panel.querySelector('#exDist');
     const exIntensityHidden = panel.querySelector('#exIntensityVal');
     if (exNameInput) {
+      const updateDistVisibility = () => {
+        if (!exDistGroup) return;
+        const shouldShow = isDistanceExercise(exNameInput.value);
+        exDistGroup.hidden = !shouldShow;
+      };
       setTimeout(() => exNameInput.focus(), 60);
+      exNameInput.addEventListener('input', updateDistVisibility);
       panel.querySelectorAll('[data-pick-ex]').forEach((chip) => {
         chip.addEventListener('click', () => {
           exNameInput.value = chip.dataset.pickEx;
           panel.querySelectorAll('[data-pick-ex]').forEach((c) => c.classList.toggle('active', c === chip));
+          updateDistVisibility();
         });
       });
       panel.querySelectorAll('[data-pick-min]').forEach((chip) => {
@@ -1312,6 +1344,14 @@
           panel.querySelectorAll('[data-pick-min]').forEach((c) => c.classList.toggle('active', c === chip));
         });
       });
+      if (exDistInput) {
+        panel.querySelectorAll('[data-pick-km]').forEach((chip) => {
+          chip.addEventListener('click', () => {
+            exDistInput.value = chip.dataset.pickKm;
+            panel.querySelectorAll('[data-pick-km]').forEach((c) => c.classList.toggle('active', c === chip));
+          });
+        });
+      }
       panel.querySelectorAll('[data-pick-intensity]').forEach((chip) => {
         chip.addEventListener('click', () => {
           exIntensityHidden.value = chip.dataset.pickIntensity;
@@ -1378,11 +1418,14 @@
       } else if (activeTab === 'exercise') {
         const name = exNameInput.value.trim();
         if (!name) return;
+        const distVal =
+          exDistGroup && !exDistGroup.hidden && exDistInput ? exDistInput.value : '';
         await DB().saveExercise({
           id: editRecord ? editRecord.id : undefined,
           dateKey,
           name,
           durationMin: Number(exMinInput.value) || 30,
+          distanceKm: distVal,
           intensity: exIntensityHidden.value || 'medium',
           memo: panel.querySelector('#exMemo').value.trim(),
           createdAt: editRecord ? editRecord.createdAt : undefined,

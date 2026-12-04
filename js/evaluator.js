@@ -315,6 +315,9 @@
 
     /* ==================== 3. EXERCISE ==================== */
     const totalExMin = exercises.reduce((sum, e) => sum + (Number(e.durationMin) || 0), 0);
+    const totalExKm =
+      Math.round(exercises.reduce((sum, e) => sum + (Number(e.distanceKm) || 0), 0) * 100) / 100;
+    const distSuffix = totalExKm > 0 ? ` · ${totalExKm}km` : '';
     const hasStrength = exercises.some((e) =>
       /(근력|웨이트|헬스|스쿼트|필라테스|근육|푸쉬업|플랭크)/i.test(e.name || '')
     );
@@ -325,7 +328,7 @@
       goods.push({
         target: 'both',
         category: '운동',
-        title: `운동 ${U().formatDuration(totalExMin)} 실천`,
+        title: `운동 ${U().formatDuration(totalExMin)}${distSuffix} 실천`,
         detail: hasStrength
           ? '30분 이상 활동과 근력 운동은 근육의 포도당 소모를 늘려 혈당을 낮추고, HDL 콜레스테롤 상승·중성지방 감소에 탁월합니다.'
           : '30분 이상 유산소·신체 활동은 인슐린 저항성을 낮추고 중성지방 감소 및 HDL 콜레스테롤 개선에 큰 도움이 됩니다.',
@@ -336,7 +339,7 @@
       goods.push({
         target: 'both',
         category: '운동',
-        title: `가벼운 활동 ${totalExMin}분 기록`,
+        title: `가벼운 활동 ${totalExMin}분${distSuffix} 기록`,
         detail: '짧은 시간이라도 몸을 움직이면 식후 혈당 상승 폭을 줄이는 데 긍정적입니다. 30분 이상으로 늘리면 지질 개선 효과가 더 커집니다.',
       });
     } else {
