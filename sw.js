@@ -1,4 +1,4 @@
-const CACHE_NAME = 'harulog-v13';
+const CACHE_NAME = 'harulog-v14';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './css/style.css',
   './js/utils.js',
   './js/db.js',
+  './js/sync.js',
   './js/notifications.js',
   './js/charts.js',
   './js/evaluator.js',

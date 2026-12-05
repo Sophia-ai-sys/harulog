@@ -1,6 +1,7 @@
 (function () {
   const U = () => window.HaruLog.utils;
   const DB = () => window.HaruLog.db;
+  const Sync = () => window.HaruLog.sync;
   const Notif = () => window.HaruLog.notifications;
   const Charts = () => window.HaruLog.charts;
   const Eval = () => window.HaruLog.evaluator;
@@ -21,6 +22,7 @@
     close: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`,
     plus: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`,
     bell: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`,
+    cloud: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>`,
   };
 
   const state = {
@@ -46,10 +48,38 @@
     toastTimer = setTimeout(() => el.classList.remove('show'), 2300);
   }
 
+  function formatSyncClock(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const hm = `${U().pad2(d.getHours())}:${U().pad2(d.getMinutes())}`;
+    return U().formatTimeKorean(hm);
+  }
+
+  function updateSyncHeaderPill(st) {
+    const pill = document.getElementById('btnSyncStatus');
+    if (!pill) return;
+    const statusObj = st || (Sync() && Sync().getStatus());
+    if (!statusObj || statusObj.state === 'disconnected') {
+      pill.hidden = true;
+      return;
+    }
+    pill.hidden = false;
+    pill.className = `sync-pill ${statusObj.state}`;
+    const labelMap = {
+      synced: '동기화됨',
+      syncing: '동기화 중...',
+      offline: '오프라인',
+      error: '동기화 오류',
+    };
+    pill.innerHTML = `<span class="sync-dot"></span><span>${labelMap[statusObj.state] || '동기화'}</span>`;
+  }
+
   function updateHeaderAndNav() {
     const todayBtn = document.getElementById('btnGoToday');
     const isTodayHome = state.activeTab === 'home' && state.selectedDate === U().getTodayKey();
     todayBtn.hidden = isTodayHome;
+    updateSyncHeaderPill();
 
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.nav === state.activeTab);
@@ -994,7 +1024,66 @@
         ? '이 브라우저는 미지원'
         : '권한 요청 필요';
 
+    const syncSt = Sync().getStatus();
+    const syncConnected = Sync().isConnected();
+    const lastSyncLabel = syncSt.lastSyncedAt ? formatSyncClock(syncSt.lastSyncedAt) : '';
+
     container.innerHTML = `
+      <!-- GitHub Private Gist Sync -->
+      <section class="card">
+        <div class="card-header" style="margin-bottom:12px;">
+          <div class="card-title-group">
+            <span class="domain-icon eval">${ICONS.cloud}</span>
+            <div>
+              <div class="card-title">GitHub 비공개 Gist 동기화</div>
+              <div class="card-meta">핸드폰 ↔ PC 자동 연동</div>
+            </div>
+          </div>
+          <span class="eval-grade-pill ${syncConnected ? (syncSt.state === 'error' ? 'caution' : 'great') : 'empty'}">
+            ${syncConnected ? (syncSt.state === 'syncing' ? '동기화 중' : syncSt.state === 'error' ? '오류' : '연결됨') : '미연결'}
+          </span>
+        </div>
+
+        ${
+          syncConnected
+            ? `
+              <div class="sync-connected-box">
+                <div class="sync-connected-top">
+                  <div class="sync-user-row">
+                    <span class="sync-dot" style="background:${syncSt.state === 'error' ? '#DC2626' : '#16A34A'};"></span>
+                    <span>@${U().escapeHtml(syncSt.username || 'GitHub')} (비공개 Gist)</span>
+                  </div>
+                </div>
+                <div class="sync-meta-sub tabular">
+                  ${lastSyncLabel ? `마지막 동기화: ${lastSyncLabel} · 기록할 때마다 자동 저장됩니다` : '기록할 때마다 자동으로 동기화됩니다'}
+                </div>
+                ${syncSt.state === 'error' && syncSt.message ? `<div class="sync-error-msg">${U().escapeHtml(syncSt.message)}</div>` : ''}
+              </div>
+              <div class="btn-group-row" style="margin-top:8px;">
+                <button type="button" class="btn-secondary" data-action="sync-now">지금 동기화</button>
+                <button type="button" class="btn-danger-outline" style="height:40px;" data-action="disconnect-sync">연결 해제</button>
+              </div>
+            `
+            : `
+              <a class="sync-token-link" href="https://github.com/settings/tokens/new?scopes=gist&description=HaruLog%20Sync" target="_blank" rel="noopener noreferrer">
+                GitHub 토큰 바로 만들기 (gist 권한 자동 체크) ↗
+              </a>
+              <div class="inline-add-row" style="margin-top:0;">
+                <input type="password" id="githubTokenInput" class="form-input" placeholder="ghp_... 토큰 붙여넣기" autocomplete="off" />
+                <button type="button" class="btn-secondary" data-action="connect-sync" style="background:var(--text-primary); color:#FFFFFF;">연결</button>
+              </div>
+              <div class="info-note">
+                <strong>설정 방법 (최초 1회)</strong>
+                <ol class="sync-guide-steps">
+                  <li>위 링크를 눌러 GitHub 하단의 <strong>Generate token</strong>을 누르고 생성된 토큰을 복사합니다.</li>
+                  <li>PC와 핸드폰 하루로그 설정에 <strong>같은 토큰</strong>을 붙여넣고 <strong>연결</strong>을 누르면 자동 연동됩니다.</li>
+                </ol>
+                <div style="margin-top:6px;">토큰은 이 기기 브라우저에만 보관되며 외부 서버나 백업 파일에 저장되지 않습니다.</div>
+              </div>
+            `
+        }
+      </section>
+
       <!-- Medication Schedule & Reminders -->
       <section class="card">
         <div class="card-header">
@@ -1849,6 +1938,22 @@
       openRecordSheet('meal', null);
     });
 
+    // Header Sync Pill click -> manual sync
+    const syncPill = document.getElementById('btnSyncStatus');
+    if (syncPill) {
+      syncPill.addEventListener('click', async () => {
+        if (!Sync().isConnected()) return;
+        const res = await Sync().syncNow({ reason: 'manual-pill' });
+        if (res && res.error) {
+          showToast('동기화 실패: ' + res.error);
+        } else if (res && res.offline) {
+          showToast('오프라인 상태입니다. 인터넷 연결 시 자동 동기화됩니다.');
+        } else {
+          showToast('최신 기록으로 동기화했습니다.');
+        }
+      });
+    }
+
     // Go to today pill
     document.getElementById('btnGoToday').addEventListener('click', () => {
       state.activeTab = 'home';
@@ -2042,6 +2147,44 @@
         const next = (s.exercisePresets || []).filter((_, i) => i !== idx);
         await DB().saveSettings({ exercisePresets: next });
         render();
+      } else if (action === 'connect-sync') {
+        const inp = document.getElementById('githubTokenInput');
+        const token = inp ? inp.value.trim() : '';
+        if (!token) {
+          showToast('GitHub 토큰을 먼저 붙여넣어 주세요.');
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = '연결 중...';
+        try {
+          const res = await Sync().connect(token);
+          await Notif().checkNow();
+          showToast(
+            res.foundExisting
+              ? `@${res.username} 기존 비공개 Gist와 동기화되었습니다!`
+              : `@${res.username} 비공개 Gist 동기화가 시작되었습니다!`
+          );
+          render();
+        } catch (err) {
+          showToast(err.message || '연결에 실패했습니다.');
+          render();
+        }
+      } else if (action === 'sync-now') {
+        const res = await Sync().syncNow({ reason: 'manual-settings' });
+        if (res && res.error) {
+          showToast('동기화 실패: ' + res.error);
+        } else if (res && res.offline) {
+          showToast('오프라인 상태입니다.');
+        } else {
+          showToast('최신 기록으로 동기화했습니다.');
+        }
+        render();
+      } else if (action === 'disconnect-sync') {
+        if (confirm('이 기기의 GitHub 동기화 연결을 해제할까요? 기기에 저장된 기록은 그대로 유지됩니다.')) {
+          Sync().disconnect();
+          showToast('동기화 연결을 해제했습니다.');
+          render();
+        }
       } else if (action === 'copy-backup-text') {
         const payload = await DB().exportAllData();
         const stats = summarizeBackupPayload(payload);
@@ -2296,6 +2439,22 @@
     await DB().init();
     bindGlobalEvents();
     await render();
+
+    // Start GitHub Private Gist auto-sync (if connected)
+    Sync().onStatusChange((st) => {
+      updateSyncHeaderPill(st);
+      if (state.activeTab === 'settings') {
+        // Refresh status indicator in Settings without interrupting token typing
+        const tokenInput = document.getElementById('githubTokenInput');
+        if (!tokenInput || document.activeElement !== tokenInput) {
+          render();
+        }
+      }
+    });
+    Sync().init(async () => {
+      await Notif().checkNow();
+      await render();
+    });
 
     // Start 08:00 / 20:00 medication reminder checker
     Notif().start((dueItems) => {

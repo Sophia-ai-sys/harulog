@@ -22,6 +22,54 @@
 
   let idb = null;
   let useFallback = false;
+  const changeListeners = new Set();
+
+  function onDataChange(fn) {
+    if (typeof fn === 'function') changeListeners.add(fn);
+    return () => changeListeners.delete(fn);
+  }
+
+  function notifyDataChange(reason) {
+    changeListeners.forEach((fn) => {
+      try {
+        fn(reason);
+      } catch (err) {
+        console.error('Data change listener error:', err);
+      }
+    });
+  }
+
+  async function getTombstones() {
+    const row = await getByKey('meta', 'tombstones');
+    return (row && row.value) || {};
+  }
+
+  async function recordTombstone(storeName, key) {
+    const map = await getTombstones();
+    map[`${storeName}:${key}`] = new Date().toISOString();
+    await putItem('meta', { key: 'tombstones', value: pruneTombstones(map) }, 'key');
+  }
+
+  async function clearTombstone(storeName, key) {
+    const map = await getTombstones();
+    const k = `${storeName}:${key}`;
+    if (map[k]) {
+      delete map[k];
+      await putItem('meta', { key: 'tombstones', value: map }, 'key');
+    }
+  }
+
+  function pruneTombstones(map) {
+    const cutoff = Date.now() - 45 * 86400000;
+    const out = {};
+    Object.keys(map || {}).forEach((k) => {
+      const ts = Date.parse(map[k]);
+      if (!Number.isNaN(ts) && ts >= cutoff) {
+        out[k] = map[k];
+      }
+    });
+    return out;
+  }
 
   function loadFallbackStore() {
     try {
@@ -202,10 +250,11 @@
     return { ...DEFAULT_SETTINGS, ...(row ? row.value : {}) };
   }
 
-  async function saveSettings(partial) {
+  async function saveSettings(partial, silent) {
     const current = await getSettings();
-    const merged = { ...current, ...partial };
+    const merged = { ...current, ...partial, updatedAt: new Date().toISOString() };
     await putItem('meta', { key: 'settings', value: merged }, 'key');
+    if (!silent) notifyDataChange('settings');
     return merged;
   }
 
@@ -226,13 +275,18 @@
       enabled: sched.enabled !== false,
       notifyEnabled: sched.notifyEnabled !== false,
       order: typeof sched.order === 'number' ? sched.order : 99,
+      updatedAt: new Date().toISOString(),
     };
+    await clearTombstone('medSchedules', item.id);
     await putItem('medSchedules', item, 'id');
+    notifyDataChange('medSchedules');
     return item;
   }
 
   async function deleteMedSchedule(id) {
     await deleteByKey('medSchedules', id);
+    await recordTombstone('medSchedules', id);
+    notifyDataChange('medSchedules');
   }
 
   async function getDayData(dateKey) {
@@ -344,27 +398,35 @@
       updatedAt: new Date().toISOString(),
     };
     await putItem('dailyLogs', item, 'dateKey');
+    notifyDataChange('dailyLogs');
     return item;
   }
 
   async function saveMeal(entry) {
+    const now = new Date().toISOString();
     const item = {
       id: entry.id || U().generateId('meal'),
       dateKey: entry.dateKey,
       foodName: (entry.foodName || '').trim(),
       eatenTime: entry.eatenTime || U().getCurrentTimeHM(),
       mealType: entry.mealType || U().inferMealType(entry.eatenTime),
-      createdAt: entry.createdAt || new Date().toISOString(),
+      createdAt: entry.createdAt || now,
+      updatedAt: now,
     };
+    await clearTombstone('meals', item.id);
     await putItem('meals', item, 'id');
+    notifyDataChange('meals');
     return item;
   }
 
   async function deleteMeal(id) {
     await deleteByKey('meals', id);
+    await recordTombstone('meals', id);
+    notifyDataChange('meals');
   }
 
   async function saveExercise(entry) {
+    const now = new Date().toISOString();
     const rawDist = entry.distanceKm;
     const parsedDist = rawDist !== '' && rawDist != null ? Number(rawDist) : null;
     const distanceKm =
@@ -379,14 +441,19 @@
       distanceKm,
       intensity: entry.intensity || 'medium',
       memo: (entry.memo || '').trim(),
-      createdAt: entry.createdAt || new Date().toISOString(),
+      createdAt: entry.createdAt || now,
+      updatedAt: now,
     };
+    await clearTombstone('exercises', item.id);
     await putItem('exercises', item, 'id');
+    notifyDataChange('exercises');
     return item;
   }
 
   async function deleteExercise(id) {
     await deleteByKey('exercises', id);
+    await recordTombstone('exercises', id);
+    notifyDataChange('exercises');
   }
 
   async function saveSleep(entry) {
@@ -400,12 +467,16 @@
       memo: (entry.memo || '').trim(),
       updatedAt: new Date().toISOString(),
     };
+    await clearTombstone('sleeps', item.dateKey);
     await putItem('sleeps', item, 'dateKey');
+    notifyDataChange('sleeps');
     return item;
   }
 
   async function deleteSleep(dateKey) {
     await deleteByKey('sleeps', dateKey);
+    await recordTombstone('sleeps', dateKey);
+    notifyDataChange('sleeps');
   }
 
   async function toggleScheduledMed(dateKey, medItem) {
@@ -421,7 +492,9 @@
       takenAt: nextTaken ? U().getCurrentTimeHM() : null,
       updatedAt: new Date().toISOString(),
     };
+    await clearTombstone('medLogs', item.id);
     await putItem('medLogs', item, 'id');
+    notifyDataChange('medLogs');
     return item;
   }
 
@@ -437,7 +510,9 @@
       takenAt: U().getCurrentTimeHM(),
       updatedAt: new Date().toISOString(),
     };
+    await clearTombstone('medLogs', item.id);
     await putItem('medLogs', item, 'id');
+    notifyDataChange('medLogs');
     return item;
   }
 
@@ -453,12 +528,16 @@
       takenAt: time,
       updatedAt: new Date().toISOString(),
     };
+    await clearTombstone('medLogs', item.id);
     await putItem('medLogs', item, 'id');
+    notifyDataChange('medLogs');
     return item;
   }
 
   async function deleteMedLog(id) {
     await deleteByKey('medLogs', id);
+    await recordTombstone('medLogs', id);
+    notifyDataChange('medLogs');
   }
 
   async function savePeriod(entry) {
@@ -467,12 +546,16 @@
       dateKey,
       updatedAt: new Date().toISOString(),
     };
+    await clearTombstone('periods', dateKey);
     await putItem('periods', item, 'dateKey');
+    notifyDataChange('periods');
     return item;
   }
 
   async function deletePeriod(dateKey) {
     await deleteByKey('periods', dateKey);
+    await recordTombstone('periods', dateKey);
+    notifyDataChange('periods');
   }
 
   async function getAllPeriods() {
@@ -560,19 +643,25 @@
   }
 
   async function saveReading(entry) {
+    const now = new Date().toISOString();
     const item = {
       id: entry.id || U().generateId('read'),
       dateKey: entry.dateKey,
       durationMin: Math.max(1, Number(entry.durationMin) || 30),
       bookTitle: (entry.bookTitle || '').trim(),
-      createdAt: entry.createdAt || new Date().toISOString(),
+      createdAt: entry.createdAt || now,
+      updatedAt: now,
     };
+    await clearTombstone('readings', item.id);
     await putItem('readings', item, 'id');
+    notifyDataChange('readings');
     return item;
   }
 
   async function deleteReading(id) {
     await deleteByKey('readings', id);
+    await recordTombstone('readings', id);
+    notifyDataChange('readings');
   }
 
   async function getRecentBookTitles(limit) {
@@ -644,21 +733,23 @@
   }
 
   async function exportAllData() {
-    const [dailyLogs, meals, exercises, sleeps, periods, readings, medSchedules, medLogs, settings] = await Promise.all([
-      getAll('dailyLogs'),
-      getAll('meals'),
-      getAll('exercises'),
-      getAll('sleeps'),
-      getAll('periods'),
-      getAll('readings'),
-      getAll('medSchedules'),
-      getAll('medLogs'),
-      getSettings(),
-    ]);
+    const [dailyLogs, meals, exercises, sleeps, periods, readings, medSchedules, medLogs, settings, tombstones] =
+      await Promise.all([
+        getAll('dailyLogs'),
+        getAll('meals'),
+        getAll('exercises'),
+        getAll('sleeps'),
+        getAll('periods'),
+        getAll('readings'),
+        getAll('medSchedules'),
+        getAll('medLogs'),
+        getSettings(),
+        getTombstones(),
+      ]);
 
     return {
       app: 'HaruLog',
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       data: {
         dailyLogs: dailyLogs || [],
@@ -670,8 +761,145 @@
         medSchedules: medSchedules || [],
         medLogs: medLogs || [],
         settings,
+        tombstones: pruneTombstones(tombstones),
       },
     };
+  }
+
+  async function applySnapshotSilent(dataObj) {
+    const d = dataObj || {};
+    await Promise.all([
+      clearStore('dailyLogs'),
+      clearStore('meals'),
+      clearStore('exercises'),
+      clearStore('sleeps'),
+      clearStore('periods'),
+      clearStore('readings'),
+      clearStore('medSchedules'),
+      clearStore('medLogs'),
+    ]);
+
+    for (const item of d.dailyLogs || []) {
+      if (item.dateKey) await putItem('dailyLogs', item, 'dateKey');
+    }
+    for (const item of d.meals || []) {
+      if (item.id && item.dateKey) await putItem('meals', item, 'id');
+    }
+    for (const item of d.exercises || []) {
+      if (item.id && item.dateKey) await putItem('exercises', item, 'id');
+    }
+    for (const item of d.sleeps || []) {
+      if (item.dateKey) await putItem('sleeps', item, 'dateKey');
+    }
+    for (const item of d.periods || []) {
+      if (item.dateKey) await putItem('periods', item, 'dateKey');
+    }
+    for (const item of d.readings || []) {
+      if (item.id && item.dateKey) await putItem('readings', item, 'id');
+    }
+    for (const item of d.medSchedules || []) {
+      if (item.id) await putItem('medSchedules', item, 'id');
+    }
+    for (const item of d.medLogs || []) {
+      if (item.id && item.dateKey) await putItem('medLogs', item, 'id');
+    }
+    if (d.settings) {
+      await putItem('meta', { key: 'settings', value: { ...DEFAULT_SETTINGS, ...d.settings } }, 'key');
+    }
+    if (d.tombstones) {
+      await putItem('meta', { key: 'tombstones', value: pruneTombstones(d.tombstones) }, 'key');
+    }
+    await seedDefaults();
+  }
+
+  function mergeCollection(storeName, localList, remoteList, keyField, tombstones) {
+    const map = new Map();
+    const getTs = (item) => (item && (item.updatedAt || item.createdAt)) || '';
+
+    const consider = (item) => {
+      if (!item || !item[keyField]) return;
+      const k = String(item[keyField]);
+      const tombTs = tombstones[`${storeName}:${k}`] || '';
+      const itemTs = getTs(item);
+      if (tombTs && tombTs >= itemTs) return;
+      const prev = map.get(k);
+      if (!prev || itemTs > getTs(prev)) {
+        map.set(k, item);
+      }
+    };
+
+    (localList || []).forEach(consider);
+    (remoteList || []).forEach(consider);
+    return Array.from(map.values());
+  }
+
+  async function mergeSyncPayload(remotePayload) {
+    const localPayload = await exportAllData();
+    const localD = localPayload.data;
+    const remoteD = (remotePayload && remotePayload.data) || {};
+
+    // Merge tombstones (keep latest deletion timestamp per key)
+    const mergedTombstones = {};
+    const mergeTomb = (src) => {
+      Object.keys(src || {}).forEach((k) => {
+        if (!mergedTombstones[k] || src[k] > mergedTombstones[k]) {
+          mergedTombstones[k] = src[k];
+        }
+      });
+    };
+    mergeTomb(localD.tombstones);
+    mergeTomb(remoteD.tombstones);
+    const prunedTomb = pruneTombstones(mergedTombstones);
+
+    const mergedData = {
+      dailyLogs: mergeCollection('dailyLogs', localD.dailyLogs, remoteD.dailyLogs, 'dateKey', prunedTomb),
+      meals: mergeCollection('meals', localD.meals, remoteD.meals, 'id', prunedTomb),
+      exercises: mergeCollection('exercises', localD.exercises, remoteD.exercises, 'id', prunedTomb),
+      sleeps: mergeCollection('sleeps', localD.sleeps, remoteD.sleeps, 'dateKey', prunedTomb),
+      periods: mergeCollection('periods', localD.periods, remoteD.periods, 'dateKey', prunedTomb),
+      readings: mergeCollection('readings', localD.readings, remoteD.readings, 'id', prunedTomb),
+      medSchedules: mergeCollection('medSchedules', localD.medSchedules, remoteD.medSchedules, 'id', prunedTomb),
+      medLogs: mergeCollection('medLogs', localD.medLogs, remoteD.medLogs, 'id', prunedTomb),
+      settings:
+        remoteD.settings &&
+        (!localD.settings.updatedAt || (remoteD.settings.updatedAt || '') > (localD.settings.updatedAt || ''))
+          ? { ...DEFAULT_SETTINGS, ...remoteD.settings }
+          : { ...DEFAULT_SETTINGS, ...localD.settings },
+      tombstones: prunedTomb,
+    };
+
+    const stableStr = (d) => {
+      const sortBy = (arr, k) => (arr || []).slice().sort((a, b) => String(a[k]).localeCompare(String(b[k])));
+      return JSON.stringify({
+        dailyLogs: sortBy(d.dailyLogs, 'dateKey'),
+        meals: sortBy(d.meals, 'id'),
+        exercises: sortBy(d.exercises, 'id'),
+        sleeps: sortBy(d.sleeps, 'dateKey'),
+        periods: sortBy(d.periods, 'dateKey'),
+        readings: sortBy(d.readings, 'id'),
+        medSchedules: sortBy(d.medSchedules, 'id'),
+        medLogs: sortBy(d.medLogs, 'id'),
+        settings: d.settings || {},
+        tombstones: d.tombstones || {},
+      });
+    };
+
+    const mergedSig = stableStr(mergedData);
+    const changedLocally = mergedSig !== stableStr(localD);
+    const changedRemotely = mergedSig !== stableStr(remoteD);
+
+    if (changedLocally) {
+      await applySnapshotSilent(mergedData);
+    }
+
+    const mergedPayload = {
+      app: 'HaruLog',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      data: mergedData,
+    };
+
+    return { mergedPayload, changedLocally, changedRemotely };
   }
 
   async function importAllData(payload, mode) {
@@ -681,16 +909,9 @@
     const d = payload.data;
 
     if (mode === 'replace') {
-      await Promise.all([
-        clearStore('dailyLogs'),
-        clearStore('meals'),
-        clearStore('exercises'),
-        clearStore('sleeps'),
-        clearStore('periods'),
-        clearStore('readings'),
-        clearStore('medSchedules'),
-        clearStore('medLogs'),
-      ]);
+      await applySnapshotSilent(d);
+      notifyDataChange('import');
+      return;
     }
 
     for (const item of d.dailyLogs || []) {
@@ -718,9 +939,10 @@
       if (item.id && item.dateKey) await putItem('medLogs', item, 'id');
     }
     if (d.settings) {
-      await saveSettings(d.settings);
+      await saveSettings(d.settings, true);
     }
     await seedDefaults();
+    notifyDataChange('import');
   }
 
   async function clearAllData() {
@@ -736,10 +958,12 @@
       clearStore('meta'),
     ]);
     await seedDefaults();
+    notifyDataChange('clear');
   }
 
   window.HaruLog.db = {
     init,
+    onDataChange,
     getSettings,
     saveSettings,
     getMedSchedules,
@@ -767,6 +991,7 @@
     getAllRangeData,
     getRecentFoodNames,
     exportAllData,
+    mergeSyncPayload,
     importAllData,
     clearAllData,
     DEFAULT_SCHEDULES,

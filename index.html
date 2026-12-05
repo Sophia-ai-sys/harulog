@@ -28,7 +28,10 @@
           </div>
           <span class="brand-title">하루로그</span>
         </div>
-        <button type="button" id="btnGoToday" class="today-pill" hidden>오늘로</button>
+        <div class="header-actions">
+          <button type="button" id="btnSyncStatus" class="sync-pill" hidden title="눌러서 지금 동기화"></button>
+          <button type="button" id="btnGoToday" class="today-pill" hidden>오늘로</button>
+        </div>
       </div>
     </header>
 
@@ -87,6 +90,7 @@
 
   <script defer src="./js/utils.js"></script>
   <script defer src="./js/db.js"></script>
+  <script defer src="./js/sync.js"></script>
   <script defer src="./js/notifications.js"></script>
   <script defer src="./js/charts.js"></script>
   <script defer src="./js/evaluator.js"></script>
