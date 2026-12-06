@@ -1425,9 +1425,8 @@
     const isEdit = Boolean(editRecord);
     const activeTab = tab || 'meal';
 
-    const [settings, recentFoods, recentBooks, dayData] = await Promise.all([
+    const [settings, recentBooks, dayData] = await Promise.all([
       DB().getSettings(),
-      DB().getRecentFoodNames(12),
       DB().getRecentBookTitles(8),
       DB().getDayData(dateKey),
     ]);
@@ -1461,11 +1460,6 @@
           <div class="form-group">
             <label class="form-label" for="mealFood">먹은 음식</label>
             <input type="text" id="mealFood" class="form-input" required placeholder="예: 그릭요거트, 바나나, 아메리카노" value="${U().escapeHtml(m.foodName)}" autocomplete="off" />
-            <div class="chip-wrap">
-              ${recentFoods
-                .map((f) => `<button type="button" class="chip" data-pick-food="${U().escapeHtml(f)}">${U().escapeHtml(f)}</button>`)
-                .join('')}
-            </div>
           </div>
 
           ${buildTimeWheelHtml({ inputId: 'mealTime', label: '먹은 시간', hm: initTime.hm })}
@@ -1662,14 +1656,6 @@
     if (mealFoodInput) {
       let mealTypeTouched = isEdit;
       setTimeout(() => mealFoodInput.focus(), 60);
-      panel.querySelectorAll('[data-pick-food]').forEach((chip) => {
-        chip.addEventListener('click', () => {
-          const picked = chip.dataset.pickFood;
-          const cur = mealFoodInput.value.trim();
-          mealFoodInput.value = cur ? `${cur}, ${picked}` : picked;
-          mealFoodInput.focus();
-        });
-      });
       panel.querySelectorAll('[data-meal-type]').forEach((chip) => {
         chip.addEventListener('click', () => {
           mealTypeTouched = true;

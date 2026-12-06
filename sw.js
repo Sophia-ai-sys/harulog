@@ -1,4 +1,4 @@
-const CACHE_NAME = 'harulog-v14';
+const CACHE_NAME = 'harulog-v15';
 const ASSETS = [
   './',
   './index.html',
